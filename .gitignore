@@ -1,0 +1,255 @@
+# ==============================================================================
+# aegis-trivia-engine — Monorepo .gitignore
+# Stack: Python / Java (Backend), TypeScript / Node.js (Client),
+#        Terraform (IaC), Docker, and Zero-Trust Secrets Hygiene
+# ==============================================================================
+
+# ------------------------------------------------------------------------------
+# 1. Secrets, Environment Variables & Certificates (Zero-Trust Hygiene)
+# ------------------------------------------------------------------------------
+# Local environment files (keep example/template files tracked)
+.env
+.env.*
+!.env.example
+!.env.sample
+!.env.template
+
+# Private keys, TLS certificates, keystores & cloud credentials
+*.pem
+*.key
+*.p12
+*.pfx
+*.jks
+*.keystore
+*.crt
+*.cer
+*.der
+*.pub
+secrets/
+*secret*.json
+*credentials*.json
+service-account*.json
+gcloud-*.json
+
+# ------------------------------------------------------------------------------
+# 2. Python (Backend Services)
+# ------------------------------------------------------------------------------
+# Byte-compiled / optimized / DLL files
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+
+# Virtual environments
+.venv/
+venv/
+ENV/
+env/
+.virtualenv/
+.python-version
+
+# Distribution, packaging & build artifacts
+build/
+dist/
+sdist/
+wheels/
+*.egg-info/
+*.egg
+.eggs/
+.installed.cfg
+*.manifest
+*.spec
+.pdm-python
+.pdm-build/
+
+# Testing, coverage, type-checking & linter caches
+.pytest_cache/
+.coverage
+.coverage.*
+htmlcov/
+coverage.xml
+*.cover
+.tox/
+.nox/
+.mypy_cache/
+.dmypy.json
+dmypy.json
+.pyre/
+.pytype/
+.ruff_cache/
+.hypothesis/
+
+# Jupyter / interactive notebooks
+.ipynb_checkpoints/
+
+# ------------------------------------------------------------------------------
+# 3. Java (Backend Services — Maven & Gradle)
+# ------------------------------------------------------------------------------
+# Compiled class files & packaged archives
+*.class
+*.jar
+*.war
+*.ear
+*.nar
+!gradle/wrapper/gradle-wrapper.jar
+!.mvn/wrapper/maven-wrapper.jar
+
+# Maven build & release artifacts
+target/
+pom.xml.tag
+pom.xml.releaseBackup
+pom.xml.versionsBackup
+pom.xml.next
+release.properties
+dependency-reduced-pom.xml
+buildNumber.properties
+.mvn/timing.properties
+
+# Gradle caches & build outputs
+.gradle/
+gradle-app.setting
+out/
+
+# JVM crash logs
+hs_err_pid*
+replay_pid*
+
+# ------------------------------------------------------------------------------
+# 4. TypeScript & Node.js (Client)
+# ------------------------------------------------------------------------------
+# Package manager dependencies & caches
+node_modules/
+.pnp
+.pnp.*
+.pnpm-store/
+.yarn/cache
+.yarn/unplugged
+.yarn/build-state.yml
+.yarn/install-state.gz
+
+# Framework build outputs & bundler caches
+.next/
+.nuxt/
+.output/
+.svelte-kit/
+.vite/
+.turbo/
+.parcel-cache/
+.cache/
+storybook-static/
+
+# TypeScript incremental build info
+*.tsbuildinfo
+
+# Linter, test & coverage artifacts
+.eslintcache
+.stylelintcache
+coverage/
+.nyc_output/
+playwright-report/
+test-results/
+
+# Package manager debug logs
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+lerna-debug.log*
+
+# ------------------------------------------------------------------------------
+# 5. Terraform & Infrastructure as Code (IaC)
+# ------------------------------------------------------------------------------
+# Local Terraform plugin/module cache directories
+**/.terraform/*
+
+# State files (may contain sensitive outputs and credentials)
+*.tfstate
+*.tfstate.*
+*.tfstate.backup
+
+# Variable files containing environment-specific secrets (keep examples tracked)
+*.tfvars
+*.tfvars.json
+!*.tfvars.example
+!*.tfvars.json.example
+
+# Plan binaries, CLI configs & local overrides
+*.tfplan
+tfplan
+.terraformrc
+terraform.rc
+override.tf
+override.tf.json
+*_override.tf
+*_override.tf.json
+
+# Terraform crash logs & tooling caches
+crash.log
+crash.*.log
+.terragrunt-cache/
+.infracost/
+
+# ------------------------------------------------------------------------------
+# 6. Docker & Local Container Overrides
+# ------------------------------------------------------------------------------
+# Local Compose override files (environment/developer-specific mounts & secrets)
+docker-compose.override.yml
+docker-compose.override.yaml
+compose.override.yml
+compose.override.yaml
+docker-compose.local.yml
+docker-compose.local.yaml
+
+# Local Docker credentials, exported image tarballs & scratch state
+.docker/
+*.docker.tar
+*.docker.tar.gz
+
+# ------------------------------------------------------------------------------
+# 7. IDEs, Editors & Operating Systems
+# ------------------------------------------------------------------------------
+# VS Code / Antigravity IDE (keep recommended extensions shareable)
+.vscode/*
+!.vscode/extensions.json
+*.code-workspace
+
+# JetBrains (IntelliJ IDEA, PyCharm, WebStorm)
+.idea/
+*.iml
+*.ipr
+*.iws
+
+# Eclipse
+.project
+.classpath
+.settings/
+
+# Vim / Emacs swap & backup files
+*.swp
+*.swo
+*~
+
+# macOS
+.DS_Store
+.AppleDouble
+.LSOverride
+._*
+
+# Windows
+Thumbs.db
+ehthumbs.db
+Desktop.ini
+$RECYCLE.BIN/
+
+# Linux
+.directory
+
+# ------------------------------------------------------------------------------
+# 8. Logs & Temporary Files
+# ------------------------------------------------------------------------------
+logs/
+*.log
+tmp/
+temp/
+*.tmp
+*.bak
