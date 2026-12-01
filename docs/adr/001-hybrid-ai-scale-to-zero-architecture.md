@@ -4,7 +4,7 @@
 Accepted (2026-11-30)
 
 ## Context
-We are building an infinite single-player trivia and learning platform. Key constraints:
+We are building a single-player, asynchronous **Zero-Trust Gamified Assessment & Spaced-Repetition Engine**. Rather than relying on mutable local browser storage, a dedicated cloud backend is required to enforce verifiable timed assessments (server-side Redis TTL timers), persist cross-device spaced-repetition telemetry (PostgreSQL), and govern curated prompt contracts and rate limits. Key constraints:
 - **Zero-Cost Idle Infrastructure:** Cloud operational costs must remain near €0/month during low/zero traffic.
 - **Zero-Trust Client Validation:** Question generation leverages client-side/BYOK LLMs to eliminate server-side token costs, requiring strict server-side state validation, anti-tampering, and semantic deduplication.
 - **Security-First Delivery:** Automated SAST, SCA, and container scanning enforced in CI/CD.
