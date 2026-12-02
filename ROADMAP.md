@@ -40,6 +40,7 @@ Establish the monorepo boundaries, document core architectural and threat-model 
 - [x] Author [ADR-001: Hybrid BYOK AI & Scale-to-Zero Cloud Architecture](docs/adr/001-hybrid-ai-scale-to-zero-architecture.md)
 - [x] Add C4 Container Diagram (Mermaid) to [README.md](README.md)
 - [x] Author [ADR-002: Zero-Trust State Validation & Threat Model](docs/adr/002-zero-trust-state-validation-threat-model.md)
+- [x] Author [ADR-003: Backend Runtime Selection — Java 21 & Spring Boot 3](docs/adr/003-backend-runtime-java-spring-boot.md)
 - [x] Add ADR index links and verifiable-assessment / spaced-repetition framing to [README.md](README.md) and [ADR-001](docs/adr/001-hybrid-ai-scale-to-zero-architecture.md)
 - [x] Link `ROADMAP.md` from [README.md](README.md)
 
@@ -60,54 +61,54 @@ Establish the monorepo boundaries, document core architectural and threat-model 
 
 ## Phase 2 — Zero-Trust Backend & Verifiable Game Engine (`/backend`) *(Planned)*
 
-Build the server-authoritative FastAPI service that enforces question integrity, strict answer timers, rate limiting, scoring, and cross-device spaced-repetition telemetry without ever touching user LLM API keys.
+Build the server-authoritative **Java 21 / Spring Boot 3** service that enforces question integrity, strict answer timers, rate limiting, scoring, and cross-device spaced-repetition telemetry without ever touching user LLM API keys.
 
 ### 2.1 Backend Project Bootstrap & Configuration
-- [ ] Initialize Python project structure under `backend/` (`pyproject.toml`, `src/aegis/`, `tests/`, pinned dependencies)
-- [ ] Implement typed environment configuration (`pydantic-settings`) loading DB/Redis URLs, TTL limits, and CORS origins cleanly
-- [ ] Implement `/health/live` (process liveness) and `/health/ready` (PostgreSQL + Redis connectivity checks) endpoints
-- [ ] Author ADR-003 documenting API contract versioning, authentication/session identity, and HMAC/signing model
+- [ ] Initialize Maven Spring Boot 3 project under `backend/` (`pom.xml`, `./mvnw` wrapper, Java 21 LTS, Virtual Threads enabled via `spring.threads.virtual.enabled=true`)
+- [ ] Implement strongly typed configuration (`@ConfigurationProperties` + `application.yml`) loading JDBC/Redis URLs, TTL limits, and CORS origins cleanly from environment variables
+- [ ] Expose Spring Boot Actuator liveness (`/actuator/health/liveness`) and readiness (`/actuator/health/readiness` checking PostgreSQL + Redis connectivity) probes
+- [ ] Author ADR-004 documenting API contract versioning, session identity, and HMAC/signing model
 
 ### 2.2 Strict Input Schemas & Anti-Injection Boundary (ADR-002 Control #2)
-- [ ] Define Pydantic v2 request/response models with strict field lengths, enums, bounds checking, and `extra="forbid"`
-- [ ] Implement canonical JSON normalization and payload sanitization before any persistence or hashing
-- [ ] Reject malformed LLM-generated payloads (missing options, invalid answer index, oversized fields, unexpected keys) with deterministic `422` errors
+- [ ] Model inbound/outbound API contracts as immutable **Java Records** with **Jakarta Bean Validation** (`@Valid`, `@NotBlank`, `@Size`, `@Min`/`@Max`)
+- [ ] Enforce fail-closed Jackson deserialization (`spring.jackson.deserialization.fail-on-unknown-properties=true`) to reject unexpected/spoofed JSON fields
+- [ ] Implement canonical JSON normalization and centralized `@RestControllerAdvice` returning deterministic RFC 7807 `ProblemDetail` (`400`/`422`) error payloads for malformed LLM output
 
 ### 2.3 Ephemeral State Plane — Redis Timers & Abuse Protection (ADR-002 Control #1)
-- [ ] Implement async Redis client wrapper with connection pooling and graceful timeout handling
-- [ ] Implement server-authoritative round start (`T0`) registration storing round state in Redis with strict **TTL** (`EX` / `PX`)
-- [ ] Enforce automatic rejection of late or replayed submissions once the Redis key expires or is atomically consumed (one-time answer consumption via `GETDEL` or Lua script)
-- [ ] Implement Redis-backed sliding-window / token-bucket rate limiting per session/IP to protect against brute-force and DDoS abuse
+- [ ] Configure **Spring Data Redis** (Lettuce) client with explicit command timeouts and connection health checks
+- [ ] Implement server-authoritative round start (`T0`) registration storing round state in Redis with strict **TTL** (`SET ... EX`)
+- [ ] Enforce automatic rejection of late or replayed submissions once the Redis key expires or is atomically consumed (one-time answer consumption via `GETDEL` or Redis Lua script)
+- [ ] Implement Redis-backed sliding-window / token-bucket rate limiting filter per session/IP returning `429 Too Many Requests` + `Retry-After`
 
 ### 2.4 Cryptographic Question Integrity & Semantic Deduplication
-- [ ] Compute deterministic `SHA-256` digests over canonicalized question text + options upon round registration
+- [ ] Compute deterministic `SHA-256` digests (`java.security.MessageDigest`) over canonicalized question text + options upon round registration
 - [ ] Store question hashes in PostgreSQL to detect duplicates within a session/user history and bind submitted answers to the exact registered question payload
-- [ ] Prevent payload tampering between round initialization (`POST /rounds/start`) and answer submission (`POST /rounds/{id}/answer`)
+- [ ] Prevent payload tampering between round initialization (`POST /api/v1/sessions/{sessionId}/rounds`) and answer submission (`POST /api/v1/rounds/{roundId}/answer`)
 
 ### 2.5 Persistent State Plane — PostgreSQL & Spaced-Repetition Telemetry
-- [ ] Design relational schema (`users`/learners, `sessions`, `questions`, `round_attempts`, `spaced_repetition_cards`)
-- [ ] Configure async SQLAlchemy 2.0 + Alembic migrations so schema changes are versioned and reproducible
-- [ ] Implement spaced-repetition scheduling fields (e.g., SM-2 / FSRS-style interval, ease factor, `next_review_at`, mastery streak) persisted only from server-validated attempts
+- [ ] Design relational schema (`learners`, `sessions`, `questions`, `round_attempts`, `spaced_repetition_cards`)
+- [ ] Configure **Spring Data JPA** + **Flyway** versioned SQL migrations (`src/main/resources/db/migration/V1__init.sql`) with `ddl-auto=validate`
+- [ ] Implement spaced-repetition scheduling domain logic (SM-2 interval, ease factor, `next_review_at`, mastery streak) persisted only from server-validated attempts
 - [ ] Tag all backend-timed records with provenance (`attestation_tier = "verified"`) to keep future offline practice cleanly separated
 
 ### 2.6 Server-Authoritative Game Loop & Lifelines State Machine
 - [ ] Implement `POST /api/v1/sessions` (create/resume learning session)
-- [ ] Implement `POST /api/v1/sessions/{session_id}/rounds` (validate LLM-generated question, compute `SHA-256`, write `T0` + TTL to Redis)
-- [ ] Implement `POST /api/v1/rounds/{round_id}/lifelines/{type}` (`50:50` and `Expert`, enforcing per-session usage quotas server-side)
-- [ ] Implement `POST /api/v1/rounds/{round_id}/answer` (verify active TTL, prevent replay, compute server-side score + streak, update spaced-repetition schedule, persist to PostgreSQL)
+- [ ] Implement `POST /api/v1/sessions/{sessionId}/rounds` (validate LLM-generated question, compute `SHA-256`, write `T0` + TTL to Redis)
+- [ ] Implement `POST /api/v1/rounds/{roundId}/lifelines/{type}` (`50:50` and `Expert`, enforcing per-session usage quotas server-side)
+- [ ] Implement `POST /api/v1/rounds/{roundId}/answer` (verify active TTL, prevent replay, compute server-side score + streak, update spaced-repetition schedule, persist to PostgreSQL)
 - [ ] Implement `GET /api/v1/learners/me/progress` (cross-device mastery summary and due review queue)
 
 ### 2.7 Verification Suite & Hardened Container Packaging
-- [ ] Write unit tests (`pytest`) for scoring logic, `SHA-256` canonicalization, Pydantic rejection cases, and spaced-repetition math
-- [ ] Write integration tests against local PostgreSQL and Redis covering the full round lifecycle
-- [ ] Write dedicated **security/anti-cheat tests**: expired TTL rejection, replay attack rejection, score-spoofing payload rejection, rate-limit `429` enforcement, and prompt-injection/oversized payload rejection
-- [ ] Create hardened multi-stage `backend/Dockerfile` (slim base image, non-root user, minimal attack surface, no dev secrets)
+- [ ] Write unit tests (**JUnit 5** + AssertJ) for scoring logic, `SHA-256` canonicalization, Jakarta Validation rejections, and spaced-repetition math
+- [ ] Write integration tests (**Spring Boot Test + Testcontainers** with real PostgreSQL and Redis containers) covering the full round lifecycle
+- [ ] Write dedicated **security/anti-cheat tests**: expired TTL rejection, concurrent double-submit replay rejection, unknown-field score-spoofing rejection, rate-limit `429` enforcement, and oversized/prompt-injection payload rejection
+- [ ] Create hardened multi-stage `backend/Dockerfile` (`eclipse-temurin:21-jdk-alpine` builder → `eclipse-temurin:21-jre-alpine` runtime, non-root user, layered JAR / AppCDS optimization, `-XX:MaxRAMPercentage`)
 - [ ] Add `backend` service profile to `docker-compose.yml` for full local stack execution
 
 ### Phase 2 Exit Gate
-- `pytest` passes 100% including integration and anti-cheat abuse test suites.
-- OpenAPI spec (`/openapi.json`) accurately documents every schema and error contract.
-- Backend container builds cleanly, runs as non-root, and passes `/health/ready` against local PostgreSQL and Redis.
+- `./mvnw verify` passes 100% including unit, Testcontainers integration, and anti-cheat abuse test suites.
+- OpenAPI spec (`/v3/api-docs` via `springdoc-openapi`) accurately documents every schema and error contract.
+- Backend container builds cleanly, runs as non-root on `jre-alpine`, and passes `/actuator/health/readiness` against local PostgreSQL and Redis.
 
 ---
 
@@ -138,9 +139,9 @@ Build the untrusted client plane (TypeScript Web App / PWA) with strict API-key 
 
 ### 3.5 Path-Based DevSecOps CI/CD Pipelines (`.github/workflows`)
 - [ ] Create `.github/workflows/backend-ci.yml` triggered strictly on `paths: ['backend/**']`:
-  - Linting & formatting (`ruff`) + static typing (`mypy`)
-  - Unit & integration tests (`pytest` with Postgres/Redis service containers)
-  - SAST (`bandit` / Semgrep) and Python SCA dependency auditing (`pip-audit`)
+  - Formatting & static analysis (`Spotless` / `Checkstyle`) + Java SAST (`SpotBugs` + FindSecBugs / Semgrep)
+  - Unit & Testcontainers integration tests (`./mvnw verify`)
+  - Dependency SCA auditing (**OWASP Dependency-Check** / Trivy FS)
   - Docker image build + vulnerability scanning (`Trivy` failing on `HIGH`/`CRITICAL` CVEs)
 - [ ] Create `.github/workflows/client-ci.yml` triggered strictly on `paths: ['client/**']`:
   - TypeScript type-check (`tsc --noEmit`), linting, unit tests, production build
@@ -161,7 +162,7 @@ Provision the entire cloud architecture declaratively via Terraform with least-p
 
 ### 4.1 Terraform Foundations, Remote State & IAM
 - [ ] Configure Terraform version pinning, Google Cloud provider, and remote state backend (GCS bucket with versioning and encryption)
-- [ ] Author ADR-004 documenting Cloud Run scale-to-zero configuration, IAM least-privilege boundaries, and CI/CD Workload Identity Federation (keyless OIDC from GitHub Actions)
+- [ ] Author ADR-005 documenting Cloud Run scale-to-zero configuration, IAM least-privilege boundaries, and CI/CD Workload Identity Federation (keyless OIDC from GitHub Actions)
 - [ ] Provision dedicated least-privilege runtime service account for Cloud Run (zero primitive `Owner`/`Editor` roles)
 - [ ] Create `infra/terraform/terraform.tfvars.example` keeping real environment configs outside Git
 
@@ -172,12 +173,12 @@ Provision the entire cloud architecture declaratively via Terraform with least-p
 
 ### 4.3 Scale-to-Zero Compute & Frontend Hosting
 - [ ] Define GCP Artifact Registry repository for backend container images
-- [ ] Define **GCP Cloud Run** service (`min_instances = 0`, bounded `max_instances`, explicit CPU/memory limits, startup/liveness probes pointing to `/health/ready`)
+- [ ] Define **GCP Cloud Run** service (`min_instances = 0`, bounded `max_instances`, explicit CPU/memory limits, startup/liveness probes pointing to `/actuator/health/readiness` and `/actuator/health/liveness`)
 - [ ] Deploy static `/client` PWA bundle to HTTPS-enabled hosting (Cloud Storage + CDN / Firebase Hosting / Cloud Run static) with production CSP and CORS headers wired to the live backend URL
 - [ ] Run `terraform init`, `terraform fmt`, `terraform validate`, `terraform plan` (reviewed line by line), and `terraform apply`
 
 ### 4.4 Observability, Cost Guardrails & Production Verification
-- [ ] Emit structured JSON logs from FastAPI (correlating request IDs, rejection reasons, rate-limit hits — never logging PII or API keys)
+- [ ] Emit structured JSON logs from Spring Boot (SLF4J + Logback / Spring Boot structured logging, correlating request IDs, rejection reasons, rate-limit hits — never logging PII or API keys)
 - [ ] Configure GCP billing budget alerts to enforce the near-€0/month scale-to-zero budget constraint
 - [ ] Wire automated deployment jobs in GitHub Actions (using keyless OIDC) upon merge to `main`
 - [ ] Execute live end-to-end smoke test against the public HTTPS URL (playthrough, TTL expiration check, CSP/CORS verification, scale-to-zero idle verification)
@@ -206,7 +207,7 @@ Extend the shared `/client` web UI into a native Android companion that supports
 - [ ] Implement conflict-safe background sync when connectivity returns, submitting practice telemetry to the backend without violating Zero-Trust invariants
 
 ### 5.3 On-Device Offline AI Generation (Gemini Nano)
-- [ ] Author ADR-005 detailing the Hybrid On-Device + Cloud BYOK AI fallback strategy and hardware capability detection
+- [ ] Author ADR-006 detailing the Hybrid On-Device + Cloud BYOK AI fallback strategy and hardware capability detection
 - [ ] Build Capacitor plugin bridge invoking on-device **Gemini Nano** via Android AICore / ML Kit for zero-network, zero-cost offline quiz generation on supported devices
 - [ ] Implement graceful runtime fallback: `Gemini Nano (offline)` → `Cached SQLite Deck (offline)` → `Cloud BYOK Gemini (online)`
 
