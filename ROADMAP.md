@@ -8,7 +8,7 @@
 | Phase | Scope | Status | Primary Trust / Runtime Plane |
 | :--- | :--- | :--- | :--- |
 | **Phase 1** | Architecture Foundation & Local Runtime | **Completed** | Docs-as-Code, Local Docker Data Plane |
-| **Phase 2** | Zero-Trust Backend & Verifiable Game Engine (`/backend`) | **Next Up** | Server-Authoritative API, Redis TTL, PostgreSQL |
+| **Phase 2** | Zero-Trust Backend & Verifiable Game Engine (`/backend`) | **In Progress** | Server-Authoritative API, Redis TTL, PostgreSQL |
 | **Phase 3** | Hybrid BYOK Web Client / PWA & DevSecOps CI/CD (`/client`, `.github/workflows`) | Planned | Untrusted Client Plane, Browser Security, Shift-Left CI |
 | **Phase 4** | Infrastructure as Code & Scale-to-Zero Cloud Deployment (`/infra/terraform`) | Planned | GCP Cloud Run, Supabase, Upstash, IAM/Secrets |
 | **Phase 5** | Companion Android App & Offline On-Device AI (`/android`) | **Deferred (Gated)** | Capacitor Native Shell, Local SQLite, Gemini Nano |
@@ -59,17 +59,17 @@ Establish the monorepo boundaries, document core architectural and threat-model 
 
 ---
 
-## Phase 2 — Zero-Trust Backend & Verifiable Game Engine (`/backend`) *(Planned)*
+## Phase 2 — Zero-Trust Backend & Verifiable Game Engine (`/backend`) *(In Progress)*
 
 Build the server-authoritative **Java 21 / Spring Boot 3** service that enforces question integrity, strict answer timers, rate limiting, scoring, and cross-device spaced-repetition telemetry without ever touching user LLM API keys.
 
-### 2.1 Backend Project Bootstrap & Configuration
-- [ ] Initialize Maven Spring Boot 3 project under `backend/` (`pom.xml`, `./mvnw` wrapper, Java 21 LTS, Virtual Threads enabled via `spring.threads.virtual.enabled=true`)
-- [ ] Implement strongly typed configuration (`@ConfigurationProperties` + `application.yml`) loading JDBC/Redis URLs, TTL limits, and CORS origins cleanly from environment variables
-- [ ] Expose Spring Boot Actuator liveness (`/actuator/health/liveness`) and readiness (`/actuator/health/readiness` checking PostgreSQL + Redis connectivity) probes
-- [ ] Author ADR-004 documenting API contract versioning, session identity, and HMAC/signing model
+### 2.1 Backend Project Bootstrap & Configuration *(Completed)*
+- [x] Initialize Maven Spring Boot 3 project under `backend/` (`pom.xml`, `./mvnw` wrapper, Java 21 LTS, Virtual Threads enabled via `spring.threads.virtual.enabled=true`)
+- [x] Implement strongly typed configuration (`@ConfigurationProperties` + `application.yml`) loading JDBC/Redis URLs, TTL limits, and CORS origins cleanly from environment variables
+- [x] Expose Spring Boot Actuator liveness (`/actuator/health/liveness`) and readiness (`/actuator/health/readiness` checking PostgreSQL + Redis connectivity) probes
+- [x] Author [ADR-004: API Versioning, Session Identity & Request Integrity Model](docs/adr/004-api-versioning-session-identity-and-request-integrity.md)
 
-### 2.2 Strict Input Schemas & Anti-Injection Boundary (ADR-002 Control #2)
+### 2.2 Strict Input Schemas & Anti-Injection Boundary (ADR-002 Control #2) *(Next Up)*
 - [ ] Model inbound/outbound API contracts as immutable **Java Records** with **Jakarta Bean Validation** (`@Valid`, `@NotBlank`, `@Size`, `@Min`/`@Max`)
 - [ ] Enforce fail-closed Jackson deserialization (`spring.jackson.deserialization.fail-on-unknown-properties=true`) to reject unexpected/spoofed JSON fields
 - [ ] Implement canonical JSON normalization and centralized `@RestControllerAdvice` returning deterministic RFC 7807 `ProblemDetail` (`400`/`422`) error payloads for malformed LLM output
