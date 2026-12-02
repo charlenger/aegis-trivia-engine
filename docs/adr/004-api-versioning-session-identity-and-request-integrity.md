@@ -1,46 +1,61 @@
-# ADR-004: API Versioning, Session Identity & Request Integrity Model
+# ADR-004: API Versioning, OIDC/JWT IAM & Request Integrity Model
 
-* **Status:** Accepted
+* **Status:** Accepted (Revised 2026-12-02 following Domain Discovery — see [`docs/domain-spec.md`](../domain-spec.md))
 * **Date:** 2026-12-02
-* **Context:** Before implementing Phase 2.2 domain endpoints, we must establish a stable API versioning contract, a session/learner identity mechanism, and an authentic request-integrity design that upholds ADR-002's **Untrusted Client** premise. A common anti-pattern in browser/mobile apps is embedding a shared HMAC secret in client code to "sign" outbound requests—any secret shipped to a browser is trivially extractable via DevTools and provides zero security.
+* **Context:** Following functional domain discovery, Aegis manages persisted immutable **Quizzes** (generated upfront via BYOK Gemini and shared via short **Share Codes**), per-user **Quiz Attempts** (separating first blind runs from speed/understanding replays), three score-penalizing **Lifelines** (`50:50`, `Audience`, `Expert`), per-quiz **Leaderboards**, and cross-device **User Statistics**. We must define the API versioning contract, cloud IAM strategy, and request-integrity design while upholding ADR-002's **Untrusted Client** premise (never embedding static HMAC secrets in client JavaScript).
 
 ## Decision
 
 1. **Explicit URI Path Versioning & RFC 7807 Errors:**
-   - All business endpoints live under `/api/v1/...` (e.g., `/api/v1/sessions`, `/api/v1/rounds/{roundId}/answer`), enabling independent evolution of `/client` (Web/PWA) and future Phase 5 `/android` clients without silent breaking changes.
-   - All client/server error responses (`400`, `401`, `403`, `409`, `410`, `422`, `429`) follow **RFC 7807 `ProblemDetail`** (`application/problem+json`) via Spring Boot 3's centralized `@RestControllerAdvice`.
+   - All business endpoints live under `/api/v1/...` (defined in [`docs/domain-spec.md`](../domain-spec.md)), enabling independent evolution of `/client` (Web/PWA) and future Phase 5 `/android` clients without breaking changes.
+   - All error responses (`400`, `401`, `403`, `404`, `409`, `410`, `422`, `429`) follow **RFC 7807 `ProblemDetail`** (`application/problem+json`) via centralized `@RestControllerAdvice`.
 
-2. **Server-Issued Learner & Session Identity:**
-   - `POST /api/v1/sessions` creates (or resumes) a learner session in PostgreSQL and returns a server-generated opaque session token (`Authorization: Bearer <token>`), stored as a `SHA-256` hash in PostgreSQL (never plaintext at rest).
-   - This enables cross-device spaced-repetition continuity with zero auth friction in Phase 2 while remaining cleanly extensible to OIDC/JWT identity providers later.
+2. **Cloud-Native IAM via Managed OIDC/JWT + Spring OAuth2 Resource Server:**
+   - User registration, login, and credential lifecycle are delegated to a managed OIDC/JWT Identity Provider (**Supabase Auth**, bundled with our managed PostgreSQL tier). Zero password hashes or auth-reset flows are implemented inside `/backend`.
+   - Spring Boot 3 acts as a stateless **OAuth2 Resource Server** (`spring-boot-starter-oauth2-resource-server`), verifying Bearer JWT signatures via the IdP's JWKS endpoint and mapping the JWT `sub` claim to `user_profile`. Local/CI testing uses deterministic mock JWTs (`SecurityMockMvcRequestPostProcessors.jwt()`).
 
-3. **Server-Side Cryptographic Binding (`SHA-256` + Server-Only `HMAC-SHA256`):**
+3. **Server-Side Answer Stripping & Server-Only `HMAC-SHA256` Binding:**
    - **No signing secret ever leaves the backend.** The server holds a rotating `AEGIS_SIGNING_SECRET` (injected via GCP Secret Manager in production).
-   - On round start (`POST /api/v1/sessions/{sessionId}/rounds`), the backend validates the LLM-generated question payload, canonicalizes it, computes `questionHash = SHA-256(canonicalPayload)`, writes authoritative state (`T0`, correct index, lifelines, `questionHash`) to Redis with strict TTL, and returns a stateless **server-signed `roundToken`**:
-     `HMAC-SHA256(AEGIS_SIGNING_SECRET, sessionId + "|" + roundId + "|" + questionHash + "|" + expiresAtEpochMs)`.
-   - On answer submission (`POST /api/v1/rounds/{roundId}/answer`), the client sends only `{ "roundToken", "selectedOptionIndex" }`. The backend verifies the `roundToken` signature in constant time (`MessageDigest.isEqual`) before querying Redis, then atomically consumes the Redis round key (`GETDEL` / Lua script).
+   - Quizzes are generated once by Player A and persisted in PostgreSQL (`POST /api/v1/quizzes`), returning a `shareCode`. When any player starts a question (`POST /api/v1/attempts/{attemptId}/questions/{pos}/start`), the backend strips `correctOptionIndex`, `correctExplanation`, `optionRationales`, and `expertHint`, writes active timer state (`T0`, lifelinesUsed) to Redis with strict TTL, and issues a server-signed `roundToken`:
+     `HMAC-SHA256(AEGIS_SIGNING_SECRET, userId + "|" + attemptId + "|" + questionId + "|" + expiresAtEpochMs)`.
+   - On lifeline invocation or answer submission, the backend verifies `roundToken` in constant time (`MessageDigest.isEqual`) *before* touching Redis, then atomically updates/consumes the Redis round key (`GETDEL` / Lua script), calculates the server-authoritative score (base + speed bonus minus lifeline penalties), persists the `QuestionAttempt`, and reveals the explanations.
 
 ```mermaid
 sequenceDiagram
-    participant C as Untrusted Client (PWA)
-    participant A as Aegis API (Spring Boot 3)
-    participant R as Redis (TTL Store)
-    participant P as PostgreSQL
+    participant A as Creator (BYOK Client)
+    participant B as Challenger (No API Key Needed)
+    participant API as Aegis API (Spring Boot 3)
+    participant R as Redis (TTL + Lifelines)
+    participant DB as PostgreSQL
 
-    C->>A: POST /api/v1/sessions/{sid}/rounds (LLM Question JSON)
-    A->>A: Jakarta Validation + Canonical SHA-256(question)
-    A->>R: SET round:{rid} {answerIdx, hash, T0} EX 30
-    A->>A: Sign roundToken = HMAC-SHA256(secret, sid|rid|hash|exp)
-    A-->>C: 201 Created { roundId, roundToken, expiresAt }
+    A->>API: POST /api/v1/quizzes (Bearer JWT + Full Quiz JSON)
+    API->>API: Jakarta Validation + Canonical SHA-256
+    API->>DB: Persist immutable Quiz & Questions
+    API-->>A: 201 Created { quizId, shareCode: "AEGIS-7X9K" }
 
-    C->>A: POST /api/v1/rounds/{rid}/answer { roundToken, selectedOptionIndex }
-    A->>A: Constant-time HMAC verify (rejects forged/cross-session tokens)
-    A->>R: Atomic GETDEL round:{rid} (rejects expired or replayed submits)
-    A->>P: Persist verified attempt + updated SM-2 schedule
-    A-->>C: 200 OK { correct, scoreDelta, nextReviewAt }
+    B->>API: POST /api/v1/quizzes/{quizId}/attempts (Bearer JWT)
+    API->>DB: Create QuizAttempt (attemptNumber=1, VERIFIED)
+    API-->>B: 201 Created { attemptId, attemptNumber: 1 }
+
+    B->>API: POST /api/v1/attempts/{aid}/questions/0/start
+    API->>R: SET round:{aid}:0 {T0, lifelines=[]} EX 30
+    API->>API: Sign roundToken = HMAC-SHA256(secret, uid|aid|qid|exp)
+    API-->>B: 200 OK { prompt, options, expiresAt, roundToken } (Answers Stripped!)
+
+    opt Player uses Suggestion (50:50 / Audience / Expert)
+        B->>API: POST /api/v1/attempts/{aid}/questions/0/lifelines/FIFTY_FIFTY
+        API->>R: Atomically mark FIFTY_FIFTY used on active TTL
+        API-->>B: 200 OK { eliminatedIndices: [1, 3] }
+    end
+
+    B->>API: POST /api/v1/attempts/{aid}/questions/0/answer { roundToken, selectedOptionIndex }
+    API->>API: Constant-time HMAC verify
+    API->>R: Atomic GETDEL round:{aid}:0 (rejects expired/replayed)
+    API->>DB: Persist QuestionAttempt + Score + SM-2 + First-Run Leaderboard
+    API-->>B: 200 OK { isCorrect, scoreAwarded, correctOptionIndex, explanations }
 ```
 
 ## Consequences
 
-* **Positive:** Zero cryptographic secrets exposed in `/client` JavaScript; prevents round-ID enumeration, cross-session hijacking, payload swapping, and concurrent replay attacks; keeps API contracts versioned and machine-parseable (`ProblemDetail` + OpenAPI 3).
-* **Negative:** Requires managing and rotating `AEGIS_SIGNING_SECRET` in Secret Manager (handled declaratively via Terraform in Phase 4); rotating the secret invalidates in-flight ~30s rounds unless dual-key verification is enabled during rotation.
+* **Positive:** Eliminates custom credential-storage security liability; enables zero-API-key challenger gameplay via Share Codes; prevents answer peeking, round-ID enumeration, cross-user hijacking, and concurrent double-submit replays; keeps leaderboard fairness intact by ranking only `attemptNumber == 1` verified runs.
+* **Negative:** Introduces an IdP dependency (Supabase Auth JWKS) in production and requires rotating `AEGIS_SIGNING_SECRET` cleanly in GCP Secret Manager (handled declaratively via Terraform in Phase 4).
