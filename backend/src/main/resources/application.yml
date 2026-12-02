@@ -1,0 +1,76 @@
+spring:
+  application:
+    name: aegis-backend
+
+  # Java 21 Virtual Threads (Project Loom) for high-concurrency JDBC & Redis I/O
+  threads:
+    virtual:
+      enabled: true
+
+  # Fail-closed JSON deserialization (ADR-002 Control #2):
+  # Reject unexpected/spoofed fields such as client-injected scores
+  jackson:
+    deserialization:
+      fail-on-unknown-properties: true
+
+  # Standardized RFC 7807 ProblemDetail error responses
+  mvc:
+    problemdetails:
+      enabled: true
+
+  # Persistent State Plane (PostgreSQL via 12-Factor env vars)
+  datasource:
+    url: ${SPRING_DATASOURCE_URL:jdbc:postgresql://127.0.0.1:5432/aegis_db}
+    username: ${SPRING_DATASOURCE_USERNAME:aegis_user}
+    password: ${SPRING_DATASOURCE_PASSWORD:aegis_pass}
+    hikari:
+      maximum-pool-size: ${SPRING_DATASOURCE_HIKARI_MAX_POOL_SIZE:5}
+      connection-timeout: 5000
+
+  jpa:
+    # Never let Hibernate mutate schema implicitly; Flyway owns DDL starting in Phase 2.5
+    hibernate:
+      ddl-auto: none
+    # Disable Open Session in View so DB connections are never held during JSON serialization
+    open-in-view: false
+
+  # Ephemeral State Plane (Redis via Lettuce)
+  data:
+    redis:
+      host: ${SPRING_DATA_REDIS_HOST:127.0.0.1}
+      port: ${SPRING_DATA_REDIS_PORT:6379}
+      timeout: 2s
+
+server:
+  port: ${PORT:8080}
+  shutdown: graceful
+
+# Minimal Actuator attack surface: expose ONLY health probes
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health
+  endpoint:
+    health:
+      probes:
+        enabled: true
+      show-details: never
+      group:
+        liveness:
+          include: livenessState
+        readiness:
+          include: readinessState,db,redis
+
+# Disable Swagger UI by default (explicitly enabled in local profile)
+springdoc:
+  api-docs:
+    enabled: false
+  swagger-ui:
+    enabled: false
+
+# Aegis Core Security & Game Engine Settings (bound to AegisProperties)
+aegis:
+  round-ttl-seconds: ${AEGIS_ROUND_TTL_SECONDS:30}
+  rate-limit-requests-per-minute: ${AEGIS_RATE_LIMIT_REQUESTS_PER_MINUTE:60}
+  cors-allowed-origins: ${AEGIS_CORS_ALLOWED_ORIGINS:http://localhost:5173}

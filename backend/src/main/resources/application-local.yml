@@ -1,0 +1,13 @@
+# Local development profile (`SPRING_PROFILES_ACTIVE=local`)
+# Enables detailed health component visibility and interactive Swagger UI locally only.
+management:
+  endpoint:
+    health:
+      show-details: always
+
+springdoc:
+  api-docs:
+    enabled: true
+  swagger-ui:
+    enabled: true
+    path: /swagger-ui.html
