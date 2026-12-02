@@ -2,39 +2,50 @@
 
 **Reference Architecture:** Scale-to-Zero, Zero-Trust Gamified Assessment & Spaced-Repetition Engine.
 
-Aegis Trivia Engine is a personal full-stack engineering pet project built to explore and refine modern cloud-native, application security, and AI-integration patterns end-to-end—spanning a Zero-Trust Java 21 / Spring Boot 3 backend, a TypeScript PWA client, automated DevSecOps pipelines, and scale-to-zero GCP infrastructure provisioned with Terraform. Designed as a single-player, asynchronous learning tool, its cloud backend enforces verifiable timed assessments (Redis TTL), cross-device spaced-repetition telemetry (PostgreSQL), and curated prompt governance while keeping LLM generation strictly client-side (BYOK).
+Aegis Trivia Engine is a personal full-stack engineering pet project built to explore and refine modern cloud-native, application security, and AI-integration patterns end-to-end—spanning a Zero-Trust Java 21 / Spring Boot 3 modular monolith, a TypeScript PWA client (with semi-offline browser caching), event-driven CQRS projections, automated DevSecOps pipelines, and scale-to-zero GCP infrastructure provisioned with Terraform. Designed as an on-the-fly study buddy and certification tester with shareable quiz challenge codes, its cloud backend persists generated quizzes for replay and asynchronous challenges (allowing challengers to play without an LLM key), enforces verifiable timed assessments (Redis TTL), computes lifeline-adjusted scores and per-quiz leaderboards, and manages cross-device spaced-repetition telemetry (PostgreSQL) while keeping LLM generation strictly client-side (BYOK).
 
 ## Architecture Overview (C4 Container Diagram)
 
-The system enforces a strict separation between the content generation plane (**BYOK Client-Side**) and the state validation & security plane (**Zero-Trust Backend**):
+The system enforces a strict trust boundary between the untrusted client/generation plane (**BYOK Web PWA & Companion Android App**) and the server-authoritative validation, identity, and event-driven read-model plane (**Zero-Trust Backend**):
 
 ```mermaid
 C4Container
     title Container Diagram - Aegis Trivia Engine
 
-    Person(player, "Player", "Plays trivia sessions and supplies their own Gemini API Key (BYOK)")
+    Person(player, "Player / Challenger", "Generates quizzes via BYOK Gemini, replays saved quizzes, or joins challenges via Share Code (no API key needed)")
 
     System_Boundary(aegis, "Aegis Trivia Engine") {
-        Container(client, "Web/Mobile Client", "TypeScript / PWA", "Handles UI, direct client-side LLM calls via user key, and payload signing")
-        Container(api, "Core Game & Security API", "Java 21 / Spring Boot 3", "Validates answers, computes scores, enforces rate-limiting and anti-cheat rules")
-        ContainerDb(db, "Primary Database", "PostgreSQL", "Stores game sessions, validated score history, and question hashes")
-        ContainerDb(cache, "Ephemeral State & Rate Limit", "Redis", "Manages strict answer timers (TTL) and DDoS/abuse protection")
+        Container(web, "Web App / PWA", "TypeScript / Vite / IndexedDB", "Interactive quiz UI, semi-offline cached replay, sessionStorage-isolated BYOK LLM calls")
+        Container(android, "Companion Android App (Phase 5)", "Capacitor / SQLite", "Reuses Web UI; adds offline SQLite decks and optional on-device Gemini Nano")
+        Container(cdn, "Static Hosting & Object Storage", "GCP Cloud Storage + CDN", "Serves compiled PWA static assets over HTTPS with strict CSP headers")
+        Container(api, "Core Game & Security API", "Java 21 / Spring Boot 3 (Spring Modulith)", "Modular monolith (quiz, gameplay, leaderboard, stats); OAuth2 Resource Server, server-side answer stripping, scoring, and Transactional Outbox")
+        ContainerDb(db, "Primary Database", "PostgreSQL (Supabase)", "Stores immutable quizzes, per-option explanations, verified/unverified attempts, outbox events, and spaced-repetition state")
+        ContainerDb(cache, "Ephemeral State & Projections", "Redis (Upstash)", "Enforces strict answer TTL timers, atomic GETDEL anti-replay, lifeline flags, rate limits, and fast leaderboard projections")
+        ContainerQueue(bus, "Async Event Bus", "RabbitMQ (Local) / GCP Pub/Sub (Cloud)", "Choreography backbone carrying QuizAttemptCompletedEvent with idempotent consumers and DLQ")
     }
 
-    System_Ext(gemini, "Google Gemini API", "Generates dynamic trivia questions using the user's API Key")
+    System_Ext(idp, "Managed OIDC/JWT IdP", "Supabase Auth", "Handles user IAM, authentication, and JWKS token signing")
+    System_Ext(gemini, "Google Gemini API", "External LLM", "Generates structured quiz JSON (questions, explanations, hints) using the creator's BYOK key")
 
-    Rel(player, client, "Interacts with", "HTTPS")
-    Rel(client, gemini, "Requests quiz generation (BYOK)", "HTTPS / JSON")
-    Rel(client, api, "Submits session state & answers", "HTTPS / REST + HMAC")
-    Rel(api, cache, "Verifies timer TTL & rate limits", "TCP / Redis")
-    Rel(api, db, "Persists validated game state", "TCP / SQL")
+    Rel(player, web, "Plays online / semi-offline", "HTTPS")
+    Rel(player, android, "Plays online / offline (Phase 5)", "Native")
+    Rel(web, cdn, "Loads static PWA bundle", "HTTPS")
+    Rel(web, idp, "Authenticates & obtains JWT", "HTTPS / OIDC")
+    Rel(web, gemini, "Generates quiz JSON (Creator BYOK)", "HTTPS / JSON")
+    Rel(web, api, "Saves quizzes, starts timed rounds, submits answers", "HTTPS / REST + Bearer JWT + roundToken")
+    Rel(android, api, "Syncs verified & unverified_practice attempts", "HTTPS / REST + Bearer JWT")
+    Rel(api, idp, "Verifies JWT signatures", "HTTPS / JWKS")
+    Rel(api, cache, "Manages TTL timers, GETDEL, rate limits & leaderboard ZSETs", "TCP / TLS Redis")
+    Rel(api, db, "Persists quizzes, attempts, outbox & SM-2 telemetry", "TCP / TLS SQL")
+    Rel(api, bus, "Publishes & consumes domain events (CQRS choreography)", "AMQP / PubSub")
 ```
 
 ## Documentation & Roadmap
 
+- [Domain & API Specification](docs/domain-spec.md)
 - [Engineering Roadmap](ROADMAP.md)
 - [ADR-001: Hybrid BYOK AI & Scale-to-Zero Cloud Architecture](docs/adr/001-hybrid-ai-scale-to-zero-architecture.md)
 - [ADR-002: Zero-Trust State Validation & Threat Model](docs/adr/002-zero-trust-state-validation-threat-model.md)
 - [ADR-003: Backend Runtime Selection — Java 21 & Spring Boot 3](docs/adr/003-backend-runtime-java-spring-boot.md)
-- [ADR-004: API Versioning, Session Identity & Request Integrity Model](docs/adr/004-api-versioning-session-identity-and-request-integrity.md)
-
+- [ADR-004: API Versioning, OIDC/JWT IAM & Request Integrity Model](docs/adr/004-api-versioning-session-identity-and-request-integrity.md)
+- [ADR-005: Modular Monolith, Event-Driven CQRS & Local Kubernetes Lab](docs/adr/005-modular-monolith-event-driven-cqrs-and-local-k8s.md)

@@ -63,40 +63,41 @@ Establish the monorepo boundaries, document core architectural and threat-model 
 
 Build the server-authoritative **Java 21 / Spring Boot 3** service that enforces question integrity, strict answer timers, rate limiting, scoring, and cross-device spaced-repetition telemetry without ever touching user LLM API keys.
 
-### 2.1 Backend Project Bootstrap & Configuration *(Completed)*
+### 2.1 Backend Project Bootstrap & Domain Discovery *(Completed)*
 - [x] Initialize Maven Spring Boot 3 project under `backend/` (`pom.xml`, `./mvnw` wrapper, Java 21 LTS, Virtual Threads enabled via `spring.threads.virtual.enabled=true`)
 - [x] Implement strongly typed configuration (`@ConfigurationProperties` + `application.yml`) loading JDBC/Redis URLs, TTL limits, and CORS origins cleanly from environment variables
 - [x] Expose Spring Boot Actuator liveness (`/actuator/health/liveness`) and readiness (`/actuator/health/readiness` checking PostgreSQL + Redis connectivity) probes
-- [x] Author [ADR-004: API Versioning, Session Identity & Request Integrity Model](docs/adr/004-api-versioning-session-identity-and-request-integrity.md)
+- [x] Author [Domain & API Specification](docs/domain-spec.md) (persisted replayable quizzes, share codes, 3 penalized lifelines, per-option explanations, first-run leaderboards, OIDC/JWT IAM, CQRS choreography)
+- [x] Author [ADR-004: API Versioning, OIDC/JWT IAM & Request Integrity Model](docs/adr/004-api-versioning-session-identity-and-request-integrity.md)
+- [x] Author [ADR-005: Modular Monolith, Event-Driven CQRS Choreography & Local Kubernetes Lab](docs/adr/005-modular-monolith-event-driven-cqrs-and-local-k8s.md)
 
-### 2.2 Strict Input Schemas & Anti-Injection Boundary (ADR-002 Control #2) *(Next Up)*
-- [ ] Model inbound/outbound API contracts as immutable **Java Records** with **Jakarta Bean Validation** (`@Valid`, `@NotBlank`, `@Size`, `@Min`/`@Max`)
-- [ ] Enforce fail-closed Jackson deserialization (`spring.jackson.deserialization.fail-on-unknown-properties=true`) to reject unexpected/spoofed JSON fields
-- [ ] Implement canonical JSON normalization and centralized `@RestControllerAdvice` returning deterministic RFC 7807 `ProblemDetail` (`400`/`422`) error payloads for malformed LLM output
+### 2.2 Modular Monolith Boundaries, Strict Input Schemas & OAuth2 Resource Server *(Next Up)*
+- [ ] Structure `/backend` into **Spring Modulith** bounded modules (`quiz`, `gameplay`, `leaderboard`, `stats`) enforced by `ApplicationModules.verify()` tests
+- [ ] Model inbound/outbound `/api/v1` contracts (from [docs/domain-spec.md](docs/domain-spec.md)) as immutable **Java Records** with **Jakarta Bean Validation** (`@Valid`, `@NotBlank`, `@Size`, `@Min`/`@Max`) covering full quiz ingestion, per-option rationales, `expertHint`, and answer submissions
+- [ ] Enforce fail-closed Jackson deserialization (`spring.jackson.deserialization.fail-on-unknown-properties=true`) and centralized `@RestControllerAdvice` returning deterministic RFC 7807 `ProblemDetail` (`400`/`409`/`410`/`422`/`429`) responses
+- [ ] Wire **Spring Security OAuth2 Resource Server** (OIDC/JWT validation via JWKS, mapping `sub` to `user_profile`, plus clean local/test JWT support)
 
-### 2.3 Ephemeral State Plane — Redis Timers & Abuse Protection (ADR-002 Control #1)
+### 2.3 Ephemeral State Plane — Redis Timers, Lifelines & Abuse Protection (ADR-002 Control #1)
 - [ ] Configure **Spring Data Redis** (Lettuce) client with explicit command timeouts and connection health checks
-- [ ] Implement server-authoritative round start (`T0`) registration storing round state in Redis with strict **TTL** (`SET ... EX`)
-- [ ] Enforce automatic rejection of late or replayed submissions once the Redis key expires or is atomically consumed (one-time answer consumption via `GETDEL` or Redis Lua script)
-- [ ] Implement Redis-backed sliding-window / token-bucket rate limiting filter per session/IP returning `429 Too Many Requests` + `Retry-After`
+- [ ] Implement server-authoritative question start (`T0`) storing round timer state + lifeline usage flags in Redis with strict **TTL** (`SET ... EX`) and minting server-only `HMAC-SHA256` `roundToken`
+- [ ] Enforce constant-time HMAC verification (`MessageDigest.isEqual`) and atomic one-time answer consumption (`GETDEL` / Lua script) rejecting expired or replayed submissions
+- [ ] Implement atomic per-question lifeline recording (`FIFTY_FIFTY`, `AUDIENCE`, `EXPERT`) and Redis-backed sliding-window rate limiting returning `429 Too Many Requests` + `Retry-After`
 
-### 2.4 Cryptographic Question Integrity & Semantic Deduplication
-- [ ] Compute deterministic `SHA-256` digests (`java.security.MessageDigest`) over canonicalized question text + options upon round registration
-- [ ] Store question hashes in PostgreSQL to detect duplicates within a session/user history and bind submitted answers to the exact registered question payload
-- [ ] Prevent payload tampering between round initialization (`POST /api/v1/sessions/{sessionId}/rounds`) and answer submission (`POST /api/v1/rounds/{roundId}/answer`)
+### 2.4 Cryptographic Question Integrity (`SHA-256`) & Pure Domain Scoring Engine
+- [ ] Compute deterministic `SHA-256` digests (`java.security.MessageDigest`) over canonicalized quiz & question payloads before PostgreSQL persistence
+- [ ] Implement pure Java scoring engine (100 base + proportional speed bonus up to +50, diminished by `FIFTY_FIFTY -25%`, `AUDIENCE -25%`, `EXPERT -35%`, 10 pt floor on correct answers)
+- [ ] Implement server-side `50:50` eliminator (never leaks correct option) and server-side difficulty-weighted `Audience Statistics` generator (zero extra LLM tokens)
 
-### 2.5 Persistent State Plane — PostgreSQL & Spaced-Repetition Telemetry
-- [ ] Design relational schema (`learners`, `sessions`, `questions`, `round_attempts`, `spaced_repetition_cards`)
-- [ ] Configure **Spring Data JPA** + **Flyway** versioned SQL migrations (`src/main/resources/db/migration/V1__init.sql`) with `ddl-auto=validate`
-- [ ] Implement spaced-repetition scheduling domain logic (SM-2 interval, ease factor, `next_review_at`, mastery streak) persisted only from server-validated attempts
-- [ ] Tag all backend-timed records with provenance (`attestation_tier = "verified"`) to keep future offline practice cleanly separated
+### 2.5 Persistent State Plane — PostgreSQL, Flyway & Spaced-Repetition Telemetry
+- [ ] Implement **Flyway** versioned SQL migrations (`src/main/resources/db/migration/V1__init_schema.sql`) for `user_profile`, `quiz` (with unique `share_code`), `question` (with JSONB options & per-option rationales), `quiz_attempt`, `question_attempt`, and `spaced_repetition_card`, with `ddl-auto=validate`
+- [ ] Implement Spring Data JPA repositories with indexes on `quiz(share_code)`, `quiz_attempt(quiz_id, attempt_number, attestation_tier, total_score DESC, total_elapsed_ms ASC)`, and `spaced_repetition_card(user_id, next_review_at)`
+- [ ] Implement SM-2 spaced-repetition scheduling domain logic persisted strictly from server-validated attempts
 
-### 2.6 Server-Authoritative Game Loop & Lifelines State Machine
-- [ ] Implement `POST /api/v1/sessions` (create/resume learning session)
-- [ ] Implement `POST /api/v1/sessions/{sessionId}/rounds` (validate LLM-generated question, compute `SHA-256`, write `T0` + TTL to Redis)
-- [ ] Implement `POST /api/v1/rounds/{roundId}/lifelines/{type}` (`50:50` and `Expert`, enforcing per-session usage quotas server-side)
-- [ ] Implement `POST /api/v1/rounds/{roundId}/answer` (verify active TTL, prevent replay, compute server-side score + streak, update spaced-repetition schedule, persist to PostgreSQL)
-- [ ] Implement `GET /api/v1/learners/me/progress` (cross-device mastery summary and due review queue)
+### 2.6 Server-Authoritative Game Loop & Event-Driven CQRS Choreography
+- [ ] Implement Quiz endpoints: `POST /api/v1/quizzes` (save BYOK quiz + high-entropy Base32/NanoID `shareCode`), `GET /api/v1/quizzes/{shareCode}` (metadata only, rate-limited against enumeration), `GET /api/v1/users/me/quizzes`
+- [ ] Implement Gameplay endpoints: `POST /api/v1/quizzes/{quizId}/attempts` (`attemptNumber = 1` vs. replay `>1`), `.../questions/{pos}/start` (answers stripped + Redis TTL + `roundToken`), `.../lifelines/{type}`, `.../answer` (score + reveal explanations)
+- [ ] Add `rabbitmq` (`rabbitmq:4-management-alpine` bound to `127.0.0.1`) to `docker-compose.yml` and wire **Transactional Outbox** publishing `QuizAttemptCompletedEvent` cleanly via a pluggable `DomainEventPublisher` port (RabbitMQ local / GCP Pub/Sub cloud)
+- [ ] Implement idempotent choreography consumers (with `eventId` deduplication + retry/DLQ) updating **Per-Quiz Leaderboard** (`GET /api/v1/quizzes/{quizId}/leaderboard`, verified first-run only) and **Personal Stats & SM-2** (`GET /api/v1/users/me/stats`), plus `POST /api/v1/attempts/offline-sync` (`UNVERIFIED_PRACTICE`)
 
 ### 2.7 Verification Suite & Hardened Container Packaging
 - [ ] Write unit tests (**JUnit 5** + AssertJ) for scoring logic, `SHA-256` canonicalization, Jakarta Validation rejections, and spaced-repetition math
@@ -162,26 +163,31 @@ Provision the entire cloud architecture declaratively via Terraform with least-p
 
 ### 4.1 Terraform Foundations, Remote State & IAM
 - [ ] Configure Terraform version pinning, Google Cloud provider, and remote state backend (GCS bucket with versioning and encryption)
-- [ ] Author ADR-005 documenting Cloud Run scale-to-zero configuration, IAM least-privilege boundaries, and CI/CD Workload Identity Federation (keyless OIDC from GitHub Actions)
+- [ ] Author ADR-006 documenting Cloud Run scale-to-zero configuration, IAM least-privilege boundaries, and CI/CD Workload Identity Federation (keyless OIDC from GitHub Actions)
 - [ ] Provision dedicated least-privilege runtime service account for Cloud Run (zero primitive `Owner`/`Editor` roles)
 - [ ] Create `infra/terraform/terraform.tfvars.example` keeping real environment configs outside Git
 
-### 4.2 Managed Data Plane & Secret Manager
-- [ ] Provision/wire managed PostgreSQL (Supabase) with TLS enforced (`sslmode=require`)
+### 4.2 Managed Data Plane, Event Backbone & Secret Manager
+- [ ] Provision/wire managed PostgreSQL (Supabase + Supabase Auth OIDC/JWKS) with TLS enforced (`sslmode=require`)
 - [ ] Provision/wire serverless Redis (Upstash) with TLS enforced (`rediss://`)
-- [ ] Store database credentials, Redis URLs, and signing keys in **GCP Secret Manager** and inject them into Cloud Run via secret references (never plaintext env vars in Terraform state or Git)
+- [ ] Provision serverless **GCP Pub/Sub** topic + DLQ subscription (or PostgreSQL Outbox mode) for zero-idle-cost cloud event choreography
+- [ ] Store database credentials, Redis URLs, and `AEGIS_SIGNING_SECRET` in **GCP Secret Manager** and inject them into Cloud Run via secret references (never plaintext env vars in Terraform state or Git)
 
 ### 4.3 Scale-to-Zero Compute & Frontend Hosting
 - [ ] Define GCP Artifact Registry repository for backend container images
 - [ ] Define **GCP Cloud Run** service (`min_instances = 0`, bounded `max_instances`, explicit CPU/memory limits, startup/liveness probes pointing to `/actuator/health/readiness` and `/actuator/health/liveness`)
-- [ ] Deploy static `/client` PWA bundle to HTTPS-enabled hosting (Cloud Storage + CDN / Firebase Hosting / Cloud Run static) with production CSP and CORS headers wired to the live backend URL
+- [ ] Deploy static `/client` PWA bundle to HTTPS-enabled hosting (GCP Cloud Storage + Cloud CDN / Firebase Hosting) with production CSP and CORS headers wired to the live backend URL
 - [ ] Run `terraform init`, `terraform fmt`, `terraform validate`, `terraform plan` (reviewed line by line), and `terraform apply`
 
 ### 4.4 Observability, Cost Guardrails & Production Verification
-- [ ] Emit structured JSON logs from Spring Boot (SLF4J + Logback / Spring Boot structured logging, correlating request IDs, rejection reasons, rate-limit hits — never logging PII or API keys)
+- [ ] Emit structured JSON logs from Spring Boot (SLF4J + Logback + `X-Correlation-Id` / trace propagation across HTTP and async event consumers — never logging PII, JWTs, or API keys)
 - [ ] Configure GCP billing budget alerts to enforce the near-€0/month scale-to-zero budget constraint
 - [ ] Wire automated deployment jobs in GitHub Actions (using keyless OIDC) upon merge to `main`
-- [ ] Execute live end-to-end smoke test against the public HTTPS URL (playthrough, TTL expiration check, CSP/CORS verification, scale-to-zero idle verification)
+- [ ] Execute live end-to-end smoke test against the public HTTPS URL (playthrough, Share Code challenge, TTL expiration check, CSP/CORS verification, scale-to-zero idle verification)
+
+### 4.5 Local Kubernetes Portability Lab (`/infra/k8s`) *(Optional Cloud-Native Practice)*
+- [ ] Author portable Kubernetes manifests under `infra/k8s/` (`Deployment`, `Service`, `ConfigMap`, `Secret` template, `HorizontalPodAutoscaler`, Actuator `livenessProbe` / `readinessProbe`)
+- [ ] Deploy and verify the containerized backend + probes locally on a `kind` / `k3d` cluster running on Docker Desktop (zero managed GKE cloud cost)
 
 ### Phase 4 Exit Gate (Core Cloud Platform Complete)
 - Public live HTTPS URL works end-to-end across desktop and mobile browsers.
@@ -207,7 +213,7 @@ Extend the shared `/client` web UI into a native Android companion that supports
 - [ ] Implement conflict-safe background sync when connectivity returns, submitting practice telemetry to the backend without violating Zero-Trust invariants
 
 ### 5.3 On-Device Offline AI Generation (Gemini Nano)
-- [ ] Author ADR-006 detailing the Hybrid On-Device + Cloud BYOK AI fallback strategy and hardware capability detection
+- [ ] Author ADR-007 detailing the Hybrid On-Device + Cloud BYOK AI fallback strategy and hardware capability detection
 - [ ] Build Capacitor plugin bridge invoking on-device **Gemini Nano** via Android AICore / ML Kit for zero-network, zero-cost offline quiz generation on supported devices
 - [ ] Implement graceful runtime fallback: `Gemini Nano (offline)` → `Cached SQLite Deck (offline)` → `Cloud BYOK Gemini (online)`
 
