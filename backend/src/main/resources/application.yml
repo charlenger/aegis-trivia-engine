@@ -2,7 +2,7 @@ spring:
   application:
     name: aegis-backend
 
-  # Java 21 Virtual Threads (Project Loom) for high-concurrency JDBC & Redis I/O
+  # Virtual Threads (Project Loom; JEP 491 pinning-free synchronized on Java 25) for high-concurrency JDBC & Redis I/O
   threads:
     virtual:
       enabled: true
