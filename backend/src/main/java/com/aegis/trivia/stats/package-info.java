@@ -1,0 +1,9 @@
+/**
+ * Personal Analytics & Spaced Repetition bounded module (CQRS Read Model).
+ * Reacts asynchronously to gameplay completion events to update personal mastery,
+ * replay speed-run history, and SM-2 review schedules.
+ */
+@org.springframework.modulith.ApplicationModule(
+        displayName = "Personal Analytics & Spaced Repetition",
+        allowedDependencies = {"gameplay"})
+package com.aegis.trivia.stats;
