@@ -61,15 +61,16 @@ Establish the monorepo boundaries, document core architectural and threat-model 
 
 ## Phase 2 — Zero-Trust Backend & Verifiable Game Engine (`/backend`) *(In Progress)*
 
-Build the server-authoritative **Java 21 / Spring Boot 3** service that enforces question integrity, strict answer timers, rate limiting, scoring, and cross-device spaced-repetition telemetry without ever touching user LLM API keys.
+Build the server-authoritative **Java 25 LTS / Spring Boot 3** service that enforces question integrity, strict answer timers, rate limiting, scoring, and cross-device spaced-repetition telemetry without ever touching user LLM API keys.
 
 ### 2.1 Backend Project Bootstrap & Domain Discovery *(Completed)*
-- [x] Initialize Maven Spring Boot 3 project under `backend/` (`pom.xml`, `./mvnw` wrapper, Java 21 LTS, Virtual Threads enabled via `spring.threads.virtual.enabled=true`)
+- [x] Initialize Maven Spring Boot 3 project under `backend/` (`pom.xml`, `./mvnw` wrapper, Java 21 LTS → upgraded to **Java 25 LTS** via [ADR-006](docs/adr/006-upgrade-backend-runtime-to-java-25-lts.md), Virtual Threads enabled via `spring.threads.virtual.enabled=true`)
 - [x] Implement strongly typed configuration (`@ConfigurationProperties` + `application.yml`) loading JDBC/Redis URLs, TTL limits, and CORS origins cleanly from environment variables
 - [x] Expose Spring Boot Actuator liveness (`/actuator/health/liveness`) and readiness (`/actuator/health/readiness` checking PostgreSQL + Redis connectivity) probes
 - [x] Author [Domain & API Specification](docs/domain-spec.md) (persisted replayable quizzes, share codes, 3 penalized lifelines, per-option explanations, first-run leaderboards, OIDC/JWT IAM, CQRS choreography)
 - [x] Author [ADR-004: API Versioning, OIDC/JWT IAM & Request Integrity Model](docs/adr/004-api-versioning-session-identity-and-request-integrity.md)
 - [x] Author [ADR-005: Modular Monolith, Event-Driven CQRS Choreography & Local Kubernetes Lab](docs/adr/005-modular-monolith-event-driven-cqrs-and-local-k8s.md)
+- [x] Author [ADR-006: Upgrade Backend Runtime to Java 25 LTS](docs/adr/006-upgrade-backend-runtime-to-java-25-lts.md) (superseding ADR-003 with lockstep Spring Boot `3.5.16` & Spring Modulith `1.4.14`)
 
 ### 2.2 Modular Monolith Boundaries, Strict Input Schemas & OAuth2 Resource Server *(In Progress)*
 - [x] Structure `/backend` into **Spring Modulith** bounded modules (`quiz`, `gameplay`, `leaderboard`, `stats`) enforced by `ApplicationModules.verify()` tests
@@ -103,7 +104,7 @@ Build the server-authoritative **Java 21 / Spring Boot 3** service that enforces
 - [ ] Write unit tests (**JUnit 5** + AssertJ) for scoring logic, `SHA-256` canonicalization, Jakarta Validation rejections, and spaced-repetition math
 - [ ] Write integration tests (**Spring Boot Test + Testcontainers** with real PostgreSQL and Redis containers) covering the full round lifecycle
 - [ ] Write dedicated **security/anti-cheat tests**: expired TTL rejection, concurrent double-submit replay rejection, unknown-field score-spoofing rejection, rate-limit `429` enforcement, and oversized/prompt-injection payload rejection
-- [ ] Create hardened multi-stage `backend/Dockerfile` (`eclipse-temurin:21-jdk-alpine` builder → `eclipse-temurin:21-jre-alpine` runtime, non-root user, layered JAR / AppCDS optimization, `-XX:MaxRAMPercentage`)
+- [ ] Create hardened multi-stage `backend/Dockerfile` (`eclipse-temurin:25-jdk-alpine` builder → `eclipse-temurin:25-jre-alpine` runtime, non-root user, layered JAR / Project Leyden AOT class caching, `-XX:MaxRAMPercentage`)
 - [ ] Add `backend` service profile to `docker-compose.yml` for full local stack execution
 
 ### Phase 2 Exit Gate
@@ -163,7 +164,7 @@ Provision the entire cloud architecture declaratively via Terraform with least-p
 
 ### 4.1 Terraform Foundations, Remote State & IAM
 - [ ] Configure Terraform version pinning, Google Cloud provider, and remote state backend (GCS bucket with versioning and encryption)
-- [ ] Author ADR-006 documenting Cloud Run scale-to-zero configuration, IAM least-privilege boundaries, and CI/CD Workload Identity Federation (keyless OIDC from GitHub Actions)
+- [ ] Author ADR-007 documenting Cloud Run scale-to-zero configuration, IAM least-privilege boundaries, and CI/CD Workload Identity Federation (keyless OIDC from GitHub Actions)
 - [ ] Provision dedicated least-privilege runtime service account for Cloud Run (zero primitive `Owner`/`Editor` roles)
 - [ ] Create `infra/terraform/terraform.tfvars.example` keeping real environment configs outside Git
 
@@ -213,7 +214,7 @@ Extend the shared `/client` web UI into a native Android companion that supports
 - [ ] Implement conflict-safe background sync when connectivity returns, submitting practice telemetry to the backend without violating Zero-Trust invariants
 
 ### 5.3 On-Device Offline AI Generation (Gemini Nano)
-- [ ] Author ADR-007 detailing the Hybrid On-Device + Cloud BYOK AI fallback strategy and hardware capability detection
+- [ ] Author ADR-008 detailing the Hybrid On-Device + Cloud BYOK AI fallback strategy and hardware capability detection
 - [ ] Build Capacitor plugin bridge invoking on-device **Gemini Nano** via Android AICore / ML Kit for zero-network, zero-cost offline quiz generation on supported devices
 - [ ] Implement graceful runtime fallback: `Gemini Nano (offline)` → `Cached SQLite Deck (offline)` → `Cloud BYOK Gemini (online)`
 

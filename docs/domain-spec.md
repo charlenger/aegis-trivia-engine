@@ -144,7 +144,7 @@ All scoring and lifeline effects are computed **exclusively on the server**.
 
 ## 5. REST API Contract (`/api/v1`)
 
-All error responses use **RFC 7807 `ProblemDetail`** (`application/problem+json`). Inbound DTOs are immutable Java 21 `record`s validated via Jakarta Bean Validation + Jackson `FAIL_ON_UNKNOWN_PROPERTIES=true`.
+All error responses use **RFC 7807 `ProblemDetail`** (`application/problem+json`). Inbound DTOs are immutable Java `record`s validated via Jakarta Bean Validation + Jackson `FAIL_ON_UNKNOWN_PROPERTIES=true`.
 
 ### Quiz Management & Discovery
 | Method | Path | Auth | Purpose |

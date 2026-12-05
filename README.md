@@ -2,7 +2,7 @@
 
 **Reference Architecture:** Scale-to-Zero, Zero-Trust Gamified Assessment & Spaced-Repetition Engine.
 
-Aegis Trivia Engine is a personal full-stack engineering pet project built to explore and refine modern cloud-native, application security, and AI-integration patterns end-to-end—spanning a Zero-Trust Java 21 / Spring Boot 3 modular monolith, a TypeScript PWA client (with semi-offline browser caching), event-driven CQRS projections, automated DevSecOps pipelines, and scale-to-zero GCP infrastructure provisioned with Terraform. Designed as an on-the-fly study buddy and certification tester with shareable quiz challenge codes, its cloud backend persists generated quizzes for replay and asynchronous challenges (allowing challengers to play without an LLM key), enforces verifiable timed assessments (Redis TTL), computes lifeline-adjusted scores and per-quiz leaderboards, and manages cross-device spaced-repetition telemetry (PostgreSQL) while keeping LLM generation strictly client-side (BYOK).
+Aegis Trivia Engine is a personal full-stack engineering pet project built to explore and refine modern cloud-native, application security, and AI-integration patterns end-to-end—spanning a Zero-Trust Java 25 / Spring Boot 3 modular monolith, a TypeScript PWA client (with semi-offline browser caching), event-driven CQRS projections, automated DevSecOps pipelines, and scale-to-zero GCP infrastructure provisioned with Terraform. Designed as an on-the-fly study buddy and certification tester with shareable quiz challenge codes, its cloud backend persists generated quizzes for replay and asynchronous challenges (allowing challengers to play without an LLM key), enforces verifiable timed assessments (Redis TTL), computes lifeline-adjusted scores and per-quiz leaderboards, and manages cross-device spaced-repetition telemetry (PostgreSQL) while keeping LLM generation strictly client-side (BYOK).
 
 ## Architecture Overview (C4 Container Diagram)
 
@@ -18,7 +18,7 @@ C4Container
         Container(web, "Web App / PWA", "TypeScript / Vite / IndexedDB", "Interactive quiz UI, semi-offline cached replay, sessionStorage-isolated BYOK LLM calls")
         Container(android, "Companion Android App (Phase 5)", "Capacitor / SQLite", "Reuses Web UI; adds offline SQLite decks and optional on-device Gemini Nano")
         Container(cdn, "Static Hosting & Object Storage", "GCP Cloud Storage + CDN", "Serves compiled PWA static assets over HTTPS with strict CSP headers")
-        Container(api, "Core Game & Security API", "Java 21 / Spring Boot 3 (Spring Modulith)", "Modular monolith (quiz, gameplay, leaderboard, stats); OAuth2 Resource Server, server-side answer stripping, scoring, and Transactional Outbox")
+        Container(api, "Core Game & Security API", "Java 25 / Spring Boot 3 (Spring Modulith)", "Modular monolith (quiz, gameplay, leaderboard, stats); OAuth2 Resource Server, server-side answer stripping, scoring, and Transactional Outbox")
         ContainerDb(db, "Primary Database", "PostgreSQL (Supabase)", "Stores immutable quizzes, per-option explanations, verified/unverified attempts, outbox events, and spaced-repetition state")
         ContainerDb(cache, "Ephemeral State & Projections", "Redis (Upstash)", "Enforces strict answer TTL timers, atomic GETDEL anti-replay, lifeline flags, rate limits, and fast leaderboard projections")
         ContainerQueue(bus, "Async Event Bus", "RabbitMQ (Local) / GCP Pub/Sub (Cloud)", "Choreography backbone carrying QuizAttemptCompletedEvent with idempotent consumers and DLQ")
@@ -46,6 +46,7 @@ C4Container
 - [Engineering Roadmap](ROADMAP.md)
 - [ADR-001: Hybrid BYOK AI & Scale-to-Zero Cloud Architecture](docs/adr/001-hybrid-ai-scale-to-zero-architecture.md)
 - [ADR-002: Zero-Trust State Validation & Threat Model](docs/adr/002-zero-trust-state-validation-threat-model.md)
-- [ADR-003: Backend Runtime Selection — Java 21 & Spring Boot 3](docs/adr/003-backend-runtime-java-spring-boot.md)
+- [ADR-003: Backend Runtime Selection — Java 21 & Spring Boot 3](docs/adr/003-backend-runtime-java-spring-boot.md) *(Superseded by ADR-006)*
 - [ADR-004: API Versioning, OIDC/JWT IAM & Request Integrity Model](docs/adr/004-api-versioning-session-identity-and-request-integrity.md)
 - [ADR-005: Modular Monolith, Event-Driven CQRS & Local Kubernetes Lab](docs/adr/005-modular-monolith-event-driven-cqrs-and-local-k8s.md)
+- [ADR-006: Upgrade Backend Runtime to Java 25 LTS](docs/adr/006-upgrade-backend-runtime-to-java-25-lts.md)

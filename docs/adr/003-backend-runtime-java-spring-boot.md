@@ -1,6 +1,6 @@
 # ADR-003: Backend Runtime Selection — Java 21 & Spring Boot 3
 
-* **Status:** Accepted
+* **Status:** Superseded by [ADR-006](006-upgrade-backend-runtime-to-java-25-lts.md) (originally Accepted 2026-12-02)
 * **Date:** 2026-12-02
 * **Context:** The Aegis Core Game & Security API serves as the sole authoritative trust boundary for verifiable timed assessments, cryptographic question hashing (`SHA-256`), Redis TTL / atomic anti-cheat enforcement, and PostgreSQL spaced-repetition telemetry. While initial architecture sketches considered Python/FastAPI, we require a backend runtime offering compile-time type safety, mature enterprise security primitives, deterministic schema validation, and reproducible builds while still meeting our **Scale-to-Zero** constraint on GCP Cloud Run (ADR-001).
 
