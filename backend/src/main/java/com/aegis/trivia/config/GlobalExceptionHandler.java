@@ -5,6 +5,7 @@ import java.net.URI;
 import java.time.Instant;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Objects;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpHeaders;
@@ -13,6 +14,7 @@ import org.springframework.http.HttpStatusCode;
 import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
+import org.springframework.lang.NonNull;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
@@ -39,15 +41,16 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
     public record FieldViolation(String field, String message) {}
 
     @Override
+    @NonNull
     protected ResponseEntity<Object> handleMethodArgumentNotValid(
-            MethodArgumentNotValidException ex,
-            HttpHeaders headers,
-            HttpStatusCode status,
-            WebRequest request) {
+            @NonNull MethodArgumentNotValidException ex,
+            @NonNull HttpHeaders headers,
+            @NonNull HttpStatusCode status,
+            @NonNull WebRequest request) {
         List<FieldViolation> violations = ex.getBindingResult().getFieldErrors().stream()
                 .map(err -> new FieldViolation(
                         err.getField(),
-                        err.getDefaultMessage() != null ? err.getDefaultMessage() : "invalid value"))
+                        Objects.requireNonNullElse(err.getDefaultMessage(), "invalid value")))
                 .sorted(Comparator.comparing(FieldViolation::field).thenComparing(FieldViolation::message))
                 .toList();
 
@@ -62,19 +65,21 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
     }
 
     @Override
+    @NonNull
     protected ResponseEntity<Object> handleHttpMessageNotReadable(
-            HttpMessageNotReadableException ex,
-            HttpHeaders headers,
-            HttpStatusCode status,
-            WebRequest request) {
+            @NonNull HttpMessageNotReadableException ex,
+            @NonNull HttpHeaders headers,
+            @NonNull HttpStatusCode status,
+            @NonNull WebRequest request) {
         if (ex.getCause() instanceof UnrecognizedPropertyException unrecognized) {
+            String propertyName = Objects.requireNonNullElse(unrecognized.getPropertyName(), "unknown");
             ProblemDetail problem = ProblemDetail.forStatusAndDetail(
                     HttpStatus.BAD_REQUEST,
-                    "Unexpected property '" + unrecognized.getPropertyName() + "' is not allowed.");
+                    "Unexpected property '" + propertyName + "' is not allowed.");
             problem.setType(TYPE_UNKNOWN_PROPERTY);
             problem.setTitle("Unexpected JSON Property");
             problem.setProperty("timestamp", Instant.now());
-            problem.setProperty("property", unrecognized.getPropertyName());
+            problem.setProperty("property", propertyName);
             return ResponseEntity.badRequest().headers(headers).body(problem);
         }
 
@@ -88,7 +93,8 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
     }
 
     @ExceptionHandler(Exception.class)
-    public ProblemDetail handleUnexpectedError(Exception ex) {
+    @NonNull
+    public ProblemDetail handleUnexpectedError(@NonNull Exception ex) {
         // Log full diagnostic context server-side only; never expose internals to clients
         log.error("Unhandled exception while processing HTTP request", ex);
 
