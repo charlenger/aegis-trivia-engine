@@ -93,8 +93,7 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
     }
 
     @ExceptionHandler(Exception.class)
-    @NonNull
-    public ProblemDetail handleUnexpectedError(@NonNull Exception ex) {
+    public ProblemDetail handleUnexpectedError(Exception ex) {
         // Log full diagnostic context server-side only; never expose internals to clients
         log.error("Unhandled exception while processing HTTP request", ex);
 
