@@ -75,7 +75,7 @@ Build the server-authoritative **Java 25 LTS / Spring Boot 3** service that enfo
 ### 2.2 Modular Monolith Boundaries, Strict Input Schemas & OAuth2 Resource Server *(In Progress)*
 - [x] Structure `/backend` into **Spring Modulith** bounded modules (`quiz`, `gameplay`, `leaderboard`, `stats`) enforced by `ApplicationModules.verify()` tests
 - [ ] Model inbound/outbound `/api/v1` contracts (from [docs/domain-spec.md](docs/domain-spec.md)) as immutable **Java Records** with **Jakarta Bean Validation** (`@Valid`, `@NotBlank`, `@Size`, `@Min`/`@Max`) covering full quiz ingestion, per-option rationales, `expertHint`, and answer submissions
-- [ ] Enforce fail-closed Jackson deserialization (`spring.jackson.deserialization.fail-on-unknown-properties=true`) and centralized `@RestControllerAdvice` returning deterministic RFC 7807 `ProblemDetail` (`400`/`409`/`410`/`422`/`429`) responses
+- [x] Enforce fail-closed Jackson deserialization (`spring.jackson.deserialization.fail-on-unknown-properties=true`) and centralized `@RestControllerAdvice` returning deterministic RFC 7807 `ProblemDetail` (`400`/`409`/`410`/`422`/`429`) responses
 - [ ] Wire **Spring Security OAuth2 Resource Server** (OIDC/JWT validation via JWKS, mapping `sub` to `user_profile`, plus clean local/test JWT support)
 
 ### 2.3 Ephemeral State Plane — Redis Timers, Lifelines & Abuse Protection (ADR-002 Control #1)
