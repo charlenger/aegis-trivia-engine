@@ -7,5 +7,5 @@
 @org.springframework.lang.NonNullFields
 @org.springframework.modulith.ApplicationModule(
         displayName = "Server-Authoritative Gameplay Engine",
-        allowedDependencies = {"quiz"})
+        allowedDependencies = {"config", "quiz"})
 package com.aegis.trivia.gameplay;

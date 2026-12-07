@@ -7,5 +7,5 @@
 @org.springframework.lang.NonNullFields
 @org.springframework.modulith.ApplicationModule(
         displayName = "Personal Analytics & Spaced Repetition",
-        allowedDependencies = {"gameplay"})
+        allowedDependencies = {"config", "gameplay"})
 package com.aegis.trivia.stats;

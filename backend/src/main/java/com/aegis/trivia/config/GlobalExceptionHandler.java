@@ -92,6 +92,17 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
         return ResponseEntity.badRequest().headers(headers).body(problem);
     }
 
+    @ExceptionHandler(ApiException.class)
+    public ProblemDetail handleApiException(ApiException ex) {
+        ProblemDetail problem = ProblemDetail.forStatusAndDetail(
+                ex.getStatus(),
+                Objects.requireNonNullElse(ex.getMessage(), ex.getTitle()));
+        problem.setType(ex.getType());
+        problem.setTitle(ex.getTitle());
+        problem.setProperty("timestamp", Instant.now());
+        return problem;
+    }
+
     @ExceptionHandler(Exception.class)
     public ProblemDetail handleUnexpectedError(Exception ex) {
         // Log full diagnostic context server-side only; never expose internals to clients

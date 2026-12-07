@@ -7,5 +7,5 @@
 @org.springframework.lang.NonNullFields
 @org.springframework.modulith.ApplicationModule(
         displayName = "Quiz Catalog & Sharing",
-        allowedDependencies = {})
+        allowedDependencies = {"config"})
 package com.aegis.trivia.quiz;

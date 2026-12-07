@@ -6,5 +6,5 @@
 @org.springframework.lang.NonNullFields
 @org.springframework.modulith.ApplicationModule(
         displayName = "Per-Quiz Leaderboard Projections",
-        allowedDependencies = {"gameplay"})
+        allowedDependencies = {"config", "gameplay", "quiz"})
 package com.aegis.trivia.leaderboard;
