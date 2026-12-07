@@ -40,8 +40,28 @@ C4Container
     Rel(api, bus, "Publishes & consumes domain events (CQRS choreography)", "AMQP / PubSub")
 ```
 
+## Quick Start — Demo 1 Walking Skeleton (Zero Docker Required)
+
+Run the contract-driven **React + Tailwind** frontend against the live **Java 25 / Spring Boot 3** modular monolith (`demo` in-memory profile, pre-seeded with shareable quizzes `AEGIS-ZT42` and `AEGIS-JV25`):
+
+```bash
+# Terminal 1 — Backend API (http://127.0.0.1:8080, Swagger UI at /swagger-ui.html)
+cd backend
+./mvnw spring-boot:run -Dspring-boot.run.profiles=demo
+
+# Terminal 2 — React Frontend (http://127.0.0.1:5173)
+cd client
+npm install
+npm run dev
+```
+
+Verify both sides against the shared OpenAPI contract ([`docs/api/openapi.yaml`](docs/api/openapi.yaml)):
+- **Backend contract & modularity tests:** `cd backend && ./mvnw test`
+- **Frontend type-check & OpenAPI codegen build:** `cd client && npm run build`
+
 ## Documentation & Roadmap
 
+- [OpenAPI 3.0 Contract (`docs/api/openapi.yaml`)](docs/api/openapi.yaml)
 - [Domain & API Specification](docs/domain-spec.md)
 - [Engineering Roadmap](ROADMAP.md)
 - [ADR-001: Hybrid BYOK AI & Scale-to-Zero Cloud Architecture](docs/adr/001-hybrid-ai-scale-to-zero-architecture.md)

@@ -72,10 +72,12 @@ Build the server-authoritative **Java 25 LTS / Spring Boot 3** service that enfo
 - [x] Author [ADR-005: Modular Monolith, Event-Driven CQRS Choreography & Local Kubernetes Lab](docs/adr/005-modular-monolith-event-driven-cqrs-and-local-k8s.md)
 - [x] Author [ADR-006: Upgrade Backend Runtime to Java 25 LTS](docs/adr/006-upgrade-backend-runtime-to-java-25-lts.md) (superseding ADR-003 with lockstep Spring Boot `3.5.16` & Spring Modulith `1.4.14`)
 
-### 2.2 Modular Monolith Boundaries, Strict Input Schemas & OAuth2 Resource Server *(In Progress)*
+### 2.2 Modular Monolith Boundaries, Strict Input Schemas, Contract Testing & Demo 1 Walking Skeleton *(In Progress)*
 - [x] Structure `/backend` into **Spring Modulith** bounded modules (`quiz`, `gameplay`, `leaderboard`, `stats`) enforced by `ApplicationModules.verify()` tests
-- [ ] Model inbound/outbound `/api/v1` contracts (from [docs/domain-spec.md](docs/domain-spec.md)) as immutable **Java Records** with **Jakarta Bean Validation** (`@Valid`, `@NotBlank`, `@Size`, `@Min`/`@Max`) covering full quiz ingestion, per-option rationales, `expertHint`, and answer submissions
+- [x] Author single-source-of-truth OpenAPI 3.0 contract ([docs/api/openapi.yaml](docs/api/openapi.yaml)) and enforce automated backend contract tests (`ApiContractTest` via Atlassian `openapi-request-validator-mockmvc`)
+- [x] Model inbound/outbound `/api/v1` contracts (from [docs/domain-spec.md](docs/domain-spec.md)) as immutable **Java Records** with **Jakarta Bean Validation** (`@Valid`, `@NotBlank`, `@Size`, `@Min`/`@Max`) covering full quiz ingestion, per-option rationales, `expertHint`, and answer submissions
 - [x] Enforce fail-closed Jackson deserialization (`spring.jackson.deserialization.fail-on-unknown-properties=true`) and centralized `@RestControllerAdvice` returning deterministic RFC 7807 `ProblemDetail` (`400`/`409`/`410`/`422`/`429`) responses
+- [x] Deliver **Demo 1 Walking Skeleton**: `@Profile("demo")` in-memory Spring Modulith modules + React/TypeScript/Tailwind UI (`/client`) with `openapi-typescript` codegen, Share Code join (`AEGIS-ZT42` / `AEGIS-JV25`), 3 penalized lifelines, per-option explanations, first-run leaderboard, and personal stats
 - [ ] Wire **Spring Security OAuth2 Resource Server** (OIDC/JWT validation via JWKS, mapping `sub` to `user_profile`, plus clean local/test JWT support)
 
 ### 2.3 Ephemeral State Plane — Redis Timers, Lifelines & Abuse Protection (ADR-002 Control #1)
@@ -84,10 +86,10 @@ Build the server-authoritative **Java 25 LTS / Spring Boot 3** service that enfo
 - [ ] Enforce constant-time HMAC verification (`MessageDigest.isEqual`) and atomic one-time answer consumption (`GETDEL` / Lua script) rejecting expired or replayed submissions
 - [ ] Implement atomic per-question lifeline recording (`FIFTY_FIFTY`, `AUDIENCE`, `EXPERT`) and Redis-backed sliding-window rate limiting returning `429 Too Many Requests` + `Retry-After`
 
-### 2.4 Cryptographic Question Integrity (`SHA-256`) & Pure Domain Scoring Engine
-- [ ] Compute deterministic `SHA-256` digests (`java.security.MessageDigest`) over canonicalized quiz & question payloads before PostgreSQL persistence
-- [ ] Implement pure Java scoring engine (100 base + proportional speed bonus up to +50, diminished by `FIFTY_FIFTY -25%`, `AUDIENCE -25%`, `EXPERT -35%`, 10 pt floor on correct answers)
-- [ ] Implement server-side `50:50` eliminator (never leaks correct option) and server-side difficulty-weighted `Audience Statistics` generator (zero extra LLM tokens)
+### 2.4 Cryptographic Question Integrity (`SHA-256`) & Pure Domain Scoring Engine *(Completed for Demo 1 — Redis/PG wiring next)*
+- [x] Compute deterministic `SHA-256` digests (`java.security.MessageDigest`) over canonicalized quiz & question payloads
+- [x] Implement pure Java scoring engine (`ScoringEngine` + `ScoringEngineTest`: 100 base + proportional speed bonus up to +50, diminished by `FIFTY_FIFTY -25%`, `AUDIENCE -25%`, `EXPERT -35%`, 10 pt floor on correct answers)
+- [x] Implement server-side `50:50` eliminator (never leaks correct option) and server-side difficulty-weighted `Audience Statistics` generator (zero extra LLM tokens)
 
 ### 2.5 Persistent State Plane — PostgreSQL, Flyway & Spaced-Repetition Telemetry
 - [ ] Implement **Flyway** versioned SQL migrations (`src/main/resources/db/migration/V1__init_schema.sql`) for `user_profile`, `quiz` (with unique `share_code`), `question` (with JSONB options & per-option rationales), `quiz_attempt`, `question_attempt`, and `spaced_repetition_card`, with `ddl-auto=validate`
@@ -118,10 +120,10 @@ Build the server-authoritative **Java 25 LTS / Spring Boot 3** service that enfo
 
 Build the untrusted client plane (TypeScript Web App / PWA) with strict API-key isolation and automate shift-left security scanning and path-based CI/CD across the monorepo.
 
-### 3.1 TypeScript Web App / PWA Scaffold
-- [ ] Initialize TypeScript + Vite web application inside `/client` with strict `tsconfig.json`
-- [ ] Add PWA manifest and basic service worker shell for responsive desktop and mobile browser usage
-- [ ] Implement typed API client module matching the backend OpenAPI contract
+### 3.1 TypeScript Web App / PWA Scaffold *(In Progress — Demo 1 React UI Delivered)*
+- [x] Initialize React 19 + TypeScript + Vite + Tailwind CSS application inside `/client` with strict `tsconfig.json`
+- [x] Implement contract-generated typed API client (`openapi-typescript` from `docs/api/openapi.yaml` → `src/api/generated.ts` + `src/api/client.ts`)
+- [ ] Add PWA manifest, service worker shell, and IndexedDB offline replay cache for desktop and mobile browser usage
 
 ### 3.2 Client-Side BYOK Gemini Plane (ADR-001 & ADR-002 Control #3)
 - [ ] Build BYOK key setup UI storing the Gemini API key **exclusively** in `sessionStorage` (cleared automatically on tab close; explicit "Clear Key" control)

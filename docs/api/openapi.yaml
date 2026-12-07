@@ -1,0 +1,739 @@
+openapi: 3.0.3
+info:
+  title: Aegis Trivia Engine API
+  version: 1.0.0
+  description: >-
+    Contract-first OpenAPI specification for the Aegis Trivia Engine — a Zero-Trust,
+    server-authoritative gamified assessment and spaced-repetition platform.
+    Serves as the single source of truth for both Java Spring Boot contract tests
+    and TypeScript client code generation.
+  license:
+    name: Apache 2.0
+    url: https://www.apache.org/licenses/LICENSE-2.0
+
+servers:
+  - url: http://127.0.0.1:8080
+    description: Local Spring Boot development server
+
+tags:
+  - name: Quizzes
+    description: Immutable quiz creation, share-code discovery, and user library
+  - name: Gameplay
+    description: Server-authoritative timed attempts, penalized lifelines, and answer evaluation
+  - name: Leaderboards
+    description: Eventually consistent first-run verified per-quiz rankings
+  - name: Stats
+    description: Personal mastery analytics and replay speed-run telemetry
+
+paths:
+  /api/v1/quizzes:
+    post:
+      tags: [Quizzes]
+      summary: Persist a newly generated quiz and mint a Share Code
+      operationId: createQuiz
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateQuizRequest'
+      responses:
+        '201':
+          description: Quiz persisted immutably with unique share code
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/QuizSummary'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+
+  /api/v1/quizzes/{shareCode}:
+    get:
+      tags: [Quizzes]
+      summary: Lookup sanitized quiz metadata by Share Code (never returns answers)
+      operationId: getQuizByShareCode
+      parameters:
+        - name: shareCode
+          in: path
+          required: true
+          schema:
+            type: string
+            minLength: 4
+            maxLength: 24
+      responses:
+        '200':
+          description: Sanitized quiz metadata
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/QuizSummary'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /api/v1/users/me/quizzes:
+    get:
+      tags: [Quizzes]
+      summary: List quizzes created or played by the current user for replay or sharing
+      operationId: listMyQuizzes
+      responses:
+        '200':
+          description: List of quiz summaries
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/QuizSummary'
+
+  /api/v1/quizzes/{quizId}/attempts:
+    post:
+      tags: [Gameplay]
+      summary: Start a new attempt (first blind run or replay) on a persisted quiz
+      operationId: startAttempt
+      parameters:
+        - name: quizId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '201':
+          description: Quiz attempt created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AttemptSummary'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /api/v1/attempts/{attemptId}/questions/{position}/start:
+    post:
+      tags: [Gameplay]
+      summary: Start server-authoritative timer for a question (answers & explanations stripped)
+      operationId: startQuestion
+      parameters:
+        - name: attemptId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: position
+          in: path
+          required: true
+          schema:
+            type: integer
+            minimum: 0
+      responses:
+        '200':
+          description: Sanitized question prompt, options, TTL deadline, and server-signed roundToken
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ActiveQuestionResponse'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+
+  /api/v1/attempts/{attemptId}/questions/{position}/lifelines/{type}:
+    post:
+      tags: [Gameplay]
+      summary: Invoke a score-penalizing suggestion on an active timed question
+      operationId: useLifeline
+      parameters:
+        - name: attemptId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: position
+          in: path
+          required: true
+          schema:
+            type: integer
+            minimum: 0
+        - name: type
+          in: path
+          required: true
+          schema:
+            $ref: '#/components/schemas/LifelineType'
+      responses:
+        '200':
+          description: Lifeline result payload and penalty applied
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LifelineResponse'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '410':
+          $ref: '#/components/responses/Gone'
+
+  /api/v1/attempts/{attemptId}/questions/{position}/answer:
+    post:
+      tags: [Gameplay]
+      summary: Submit an answer, verify roundToken & TTL, compute score, and reveal explanations
+      operationId: submitAnswer
+      parameters:
+        - name: attemptId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: position
+          in: path
+          required: true
+          schema:
+            type: integer
+            minimum: 0
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SubmitAnswerRequest'
+      responses:
+        '200':
+          description: Evaluated answer, server-computed score, and per-option explanations
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AnswerEvaluationResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '410':
+          $ref: '#/components/responses/Gone'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+
+  /api/v1/quizzes/{quizId}/leaderboard:
+    get:
+      tags: [Leaderboards]
+      summary: Fetch first-run verified leaderboard entries for a quiz
+      operationId: getQuizLeaderboard
+      parameters:
+        - name: quizId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Ranked first-run verified leaderboard
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/QuizLeaderboardResponse'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /api/v1/users/me/stats:
+    get:
+      tags: [Stats]
+      summary: Fetch personal mastery statistics and per-quiz replay trends
+      operationId: getMyStats
+      responses:
+        '200':
+          description: User personal statistics summary
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserStatsResponse'
+
+components:
+  responses:
+    BadRequest:
+      description: Malformed JSON, unexpected property, or invalid round token
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/ProblemDetail'
+    NotFound:
+      description: Requested resource was not found
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/ProblemDetail'
+    Conflict:
+      description: Invalid state transition (e.g., already answered or lifeline already consumed)
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/ProblemDetail'
+    Gone:
+      description: Server-authoritative question TTL expired
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/ProblemDetail'
+    ValidationFailed:
+      description: Jakarta Bean Validation failure
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/ProblemDetail'
+
+  schemas:
+    Difficulty:
+      type: string
+      enum: [EASY, MEDIUM, HARD]
+
+    LifelineType:
+      type: string
+      enum: [FIFTY_FIFTY, AUDIENCE, EXPERT]
+
+    AttestationTier:
+      type: string
+      enum: [VERIFIED, UNVERIFIED_PRACTICE]
+
+    CreateQuizRequest:
+      type: object
+      additionalProperties: false
+      required: [topic, difficulty, questions]
+      properties:
+        topic:
+          type: string
+          minLength: 2
+          maxLength: 120
+        difficulty:
+          $ref: '#/components/schemas/Difficulty'
+        questions:
+          type: array
+          minLength: 3
+          maxLength: 20
+          items:
+            $ref: '#/components/schemas/QuestionDraft'
+
+    QuestionDraft:
+      type: object
+      additionalProperties: false
+      required:
+        - prompt
+        - options
+        - correctOptionIndex
+        - correctExplanation
+        - optionRationales
+        - expertHint
+      properties:
+        prompt:
+          type: string
+          minLength: 5
+          maxLength: 500
+        options:
+          type: array
+          minItems: 4
+          maxItems: 4
+          items:
+            type: string
+            minLength: 1
+            maxLength: 200
+        correctOptionIndex:
+          type: integer
+          minimum: 0
+          maximum: 3
+        correctExplanation:
+          type: string
+          minLength: 5
+          maxLength: 600
+        optionRationales:
+          type: array
+          minItems: 4
+          maxItems: 4
+          items:
+            type: string
+            minLength: 5
+            maxLength: 300
+        expertHint:
+          type: string
+          minLength: 5
+          maxLength: 300
+
+    QuizSummary:
+      type: object
+      additionalProperties: false
+      required:
+        - quizId
+        - shareCode
+        - topic
+        - difficulty
+        - questionCount
+        - creatorDisplayName
+        - contentHash
+        - createdAt
+      properties:
+        quizId:
+          type: string
+          format: uuid
+        shareCode:
+          type: string
+        topic:
+          type: string
+        difficulty:
+          $ref: '#/components/schemas/Difficulty'
+        questionCount:
+          type: integer
+          minimum: 3
+          maximum: 20
+        creatorDisplayName:
+          type: string
+        contentHash:
+          type: string
+        createdAt:
+          type: string
+          format: date-time
+
+    AttemptSummary:
+      type: object
+      additionalProperties: false
+      required:
+        - attemptId
+        - quizId
+        - shareCode
+        - topic
+        - difficulty
+        - questionCount
+        - attemptNumber
+        - attestationTier
+        - creatorRun
+        - startedAt
+      properties:
+        attemptId:
+          type: string
+          format: uuid
+        quizId:
+          type: string
+          format: uuid
+        shareCode:
+          type: string
+        topic:
+          type: string
+        difficulty:
+          $ref: '#/components/schemas/Difficulty'
+        questionCount:
+          type: integer
+        attemptNumber:
+          type: integer
+          minimum: 1
+        attestationTier:
+          $ref: '#/components/schemas/AttestationTier'
+        creatorRun:
+          type: boolean
+        startedAt:
+          type: string
+          format: date-time
+
+    ActiveQuestionResponse:
+      type: object
+      additionalProperties: false
+      required:
+        - attemptId
+        - questionId
+        - position
+        - totalQuestions
+        - prompt
+        - options
+        - ttlSeconds
+        - expiresAt
+        - roundToken
+      properties:
+        attemptId:
+          type: string
+          format: uuid
+        questionId:
+          type: string
+          format: uuid
+        position:
+          type: integer
+          minimum: 0
+        totalQuestions:
+          type: integer
+          minimum: 1
+        prompt:
+          type: string
+        options:
+          type: array
+          minItems: 4
+          maxItems: 4
+          items:
+            type: string
+        ttlSeconds:
+          type: integer
+          minimum: 5
+        expiresAt:
+          type: string
+          format: date-time
+        roundToken:
+          type: string
+
+    LifelineResponse:
+      type: object
+      additionalProperties: false
+      required:
+        - type
+        - penaltyPercent
+        - lifelinesUsed
+      properties:
+        type:
+          $ref: '#/components/schemas/LifelineType'
+        penaltyPercent:
+          type: integer
+          minimum: 1
+          maximum: 100
+        lifelinesUsed:
+          type: array
+          items:
+            $ref: '#/components/schemas/LifelineType'
+        eliminatedIndices:
+          type: array
+          items:
+            type: integer
+            minimum: 0
+            maximum: 3
+          nullable: true
+        audiencePercentages:
+          type: array
+          minItems: 4
+          maxItems: 4
+          items:
+            type: integer
+            minimum: 0
+            maximum: 100
+          nullable: true
+        expertHint:
+          type: string
+          nullable: true
+
+    SubmitAnswerRequest:
+      type: object
+      additionalProperties: false
+      required: [roundToken, selectedOptionIndex]
+      properties:
+        roundToken:
+          type: string
+          minLength: 10
+          maxLength: 256
+        selectedOptionIndex:
+          type: integer
+          minimum: 0
+          maximum: 3
+
+    AnswerEvaluationResponse:
+      type: object
+      additionalProperties: false
+      required:
+        - position
+        - selectedOptionIndex
+        - correctOptionIndex
+        - correct
+        - timedOut
+        - elapsedMs
+        - scoreAwarded
+        - cumulativeScore
+        - lifelinesUsed
+        - correctExplanation
+        - optionRationales
+        - attemptCompleted
+      properties:
+        position:
+          type: integer
+          minimum: 0
+        selectedOptionIndex:
+          type: integer
+          minimum: 0
+          maximum: 3
+        correctOptionIndex:
+          type: integer
+          minimum: 0
+          maximum: 3
+        correct:
+          type: boolean
+        timedOut:
+          type: boolean
+        elapsedMs:
+          type: integer
+          format: int64
+          minimum: 0
+        scoreAwarded:
+          type: integer
+          minimum: 0
+        cumulativeScore:
+          type: integer
+          minimum: 0
+        lifelinesUsed:
+          type: array
+          items:
+            $ref: '#/components/schemas/LifelineType'
+        correctExplanation:
+          type: string
+        optionRationales:
+          type: array
+          minItems: 4
+          maxItems: 4
+          items:
+            type: string
+        attemptCompleted:
+          type: boolean
+
+    LeaderboardEntry:
+      type: object
+      additionalProperties: false
+      required:
+        - rank
+        - displayName
+        - totalScore
+        - correctCount
+        - totalQuestions
+        - totalElapsedMs
+        - creatorRun
+        - completedAt
+      properties:
+        rank:
+          type: integer
+          minimum: 1
+        displayName:
+          type: string
+        totalScore:
+          type: integer
+          minimum: 0
+        correctCount:
+          type: integer
+          minimum: 0
+        totalQuestions:
+          type: integer
+          minimum: 1
+        totalElapsedMs:
+          type: integer
+          format: int64
+          minimum: 0
+        creatorRun:
+          type: boolean
+        completedAt:
+          type: string
+          format: date-time
+
+    QuizLeaderboardResponse:
+      type: object
+      additionalProperties: false
+      required: [quizId, shareCode, topic, entries]
+      properties:
+        quizId:
+          type: string
+          format: uuid
+        shareCode:
+          type: string
+        topic:
+          type: string
+        entries:
+          type: array
+          items:
+            $ref: '#/components/schemas/LeaderboardEntry'
+
+    QuizReplayStat:
+      type: object
+      additionalProperties: false
+      required:
+        - quizId
+        - shareCode
+        - topic
+        - attemptsCount
+        - bestScore
+        - fastestElapsedMs
+        - lastPlayedAt
+      properties:
+        quizId:
+          type: string
+          format: uuid
+        shareCode:
+          type: string
+        topic:
+          type: string
+        attemptsCount:
+          type: integer
+          minimum: 1
+        bestScore:
+          type: integer
+          minimum: 0
+        fastestElapsedMs:
+          type: integer
+          format: int64
+          minimum: 0
+        lastPlayedAt:
+          type: string
+          format: date-time
+
+    UserStatsResponse:
+      type: object
+      additionalProperties: false
+      required:
+        - displayName
+        - totalAttempts
+        - totalQuestionsAnswered
+        - accuracyPercent
+        - averageScore
+        - quizHistory
+      properties:
+        displayName:
+          type: string
+        totalAttempts:
+          type: integer
+          minimum: 0
+        totalQuestionsAnswered:
+          type: integer
+          minimum: 0
+        accuracyPercent:
+          type: number
+          format: double
+          minimum: 0
+          maximum: 100
+        averageScore:
+          type: number
+          format: double
+          minimum: 0
+        quizHistory:
+          type: array
+          items:
+            $ref: '#/components/schemas/QuizReplayStat'
+
+    ProblemDetail:
+      type: object
+      required: [type, title, status, detail]
+      properties:
+        type:
+          type: string
+          format: uri
+        title:
+          type: string
+        status:
+          type: integer
+        detail:
+          type: string
+        instance:
+          type: string
+        timestamp:
+          type: string
+          format: date-time
+        property:
+          type: string
+        violations:
+          type: array
+          items:
+            type: object
+            required: [field, message]
+            properties:
+              field:
+                type: string
+              message:
+                type: string
